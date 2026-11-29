@@ -3,6 +3,7 @@ package com.cb2495.verityplus.widget;
 import com.cb2495.verityplus.config.AiModelInfo;
 import com.cb2495.verityplus.config.ModelCatalog;
 import com.cb2495.verityplus.config.ModelRow;
+import com.cb2495.verityplus.config.ModelPresets;
 import com.cb2495.verityplus.guide.GuideTexts;
 import com.cb2495.verityplus.util.Log;
 import net.minecraft.ChatFormatting;
@@ -64,6 +65,16 @@ public class ModelTablePanel {
     private static final int HEADER_HEIGHT = 16;
     /** 每行高度。 */
     private static final int ROW_HEIGHT = 16;
+    /**
+     * 表格至少要有这么多行可点。
+     * <p>屏幕那边给注解留高度之前会用它与这里对一下：让完之后连这个数都不够，
+     * 就宁可不画注解，也不能把能点选的行挤没。
+     */
+    public static final int MIN_BODY_ROWS = 2;
+    /** 每行高度的对外只读拷贝（屏幕那边算「至少留几行」时要用）。 */
+    public static int rowHeight() {
+        return ROW_HEIGHT;
+    }
     /** 单元格文字与列边框的内边距。 */
     private static final int CELL_PAD = 4;
     /** 排序箭头在单元格里预留的固定宽度：表头永远给箭头留着位置，切换时文字不跟着跳。 */
@@ -89,8 +100,12 @@ public class ModelTablePanel {
     private static final int COLOR_OK = 0xFF55FF55;
     private static final int COLOR_BAD = 0xFFFF5555;
     private static final int COLOR_NOTE = 0xFF888888;
-    /** 注解衬底：半透明黑，压在行内容上时保证文字可读。 */
-    private static final int COLOR_NOTE_BG = 0xD0000000;
+    /** 注解读行之间的额外空隙。 */
+    private static final int NOTE_LINE_GAP = 1;
+    /** 注解与表格底边之间的空隙：贴太紧会看起来像表格的一部分。 */
+    private static final int NOTE_TOP_GAP = 3;
+    /** 注解相对表格左边缘的内缩。 */
+    private static final int NOTE_INSET = 1;
     private static final int COLOR_ARROW = 0xFFFFD700;
     private static final int COLOR_SCROLL_TRACK = 0xFF3A3A3A;
     private static final int COLOR_SCROLL_THUMB = 0xFFCCCCCC;
@@ -109,7 +124,7 @@ public class ModelTablePanel {
     /** 搜索按钮上的字。用字体里现成的符号，不依赖彩色 emoji。 */
     public static final String SEARCH_SYMBOL = GuideTexts.SEARCH_SYMBOL;
 
-    /** 表格左下角外侧的两行注解。 */
+    /** 表格下方外侧的两行注解。 */
     private static final String[] NOTES = {GuideTexts.NOTE_CAPABILITY, GuideTexts.NOTE_PRICE};
 
     /** 能力三态在格子里的字。 */
@@ -143,12 +158,33 @@ public class ModelTablePanel {
     private EditBox searchBox;
     private SearchButton searchButton;
     private CustomModelEditBox customBox;
+    /** 把自定义输入框的聚焦状态报给屏幕用（见 {@link #setFocusedCustom}）。 */
+    private java.util.function.Consumer<AbstractWidget> focusSink;
 
     // ---------- 布局（每帧调用 layout 更新） ----------
     private int left;
     private int right;
     private int tableTop;
     private int tableBottom;
+    /** 表格外侧注解可用的宽度；{@code 0} 表示这次不吃注解。 */
+    private int notesWidth;
+    /** 没有清单时提示行的起点（由屏幕设成标题下一行）。 */
+    private int hintAnchorY;
+
+    /**
+     * 高级模式：{@code true} 才显示完整表格（全部模型 + 搜索 + 注1注2）。
+     * <p>默认关闭，此时只显示「快速 / 专家」两行预设——玩家要做的事只是二选一，
+     * 给一个能搜索、能排序的几十行大表反而增加负担。
+     */
+    private boolean advancedMode = false;
+    /** 基础模式下那两行预设；由 {@link #setPresets} 灌入。 */
+    private List<ModelPresets.Preset> presets = List.of();
+    /** 基础模式下显示的价格（与 {@link #presets} 一一对应，可能为 {@code null}）。 */
+    private List<AiModelInfo.Price> presetPrices = List.of();
+    /** 提供商标识，查价格用。 */
+    private String provider = "";
+    /** 基础模式下选中了哪一档；{@code null} 表示没选。 */
+    private ModelPresets.Tier presetSelected = null;
 
     /** 正在左右滚动的那一格（鼠标停在上面时）；没有则为 {@code null}。 */
     private ScrollingCell scrollingCell = null;
@@ -177,6 +213,7 @@ public class ModelTablePanel {
      * @param entries    {@code /models} 解析结果
      */
     public void setModels(String provider, boolean aggregator, List<ModelCatalog.Entry> entries) {
+        this.provider = provider == null ? "" : provider;
         this.allRows = ModelRow.buildRows(provider, entries, aggregator);
         Log.info("[ModelTable] ROWS_BUILT | PROVIDER=" + provider + " | " + ModelRow.describe(allRows));
         // 换了提供商：原来的选中项可能已经不存在了
@@ -185,6 +222,96 @@ public class ModelTablePanel {
         }
         scroll = 0;
         refreshView();
+    }
+
+    // ================= 基础模式的预设 =================
+
+    /**
+     * 设定基础模式下要显示的两行预设（快速 / 专家）。
+     *
+     * <p>预设是 Verity 自己的概念，与 {@code /models} 返回的清单无关：
+     * 就算一个模型都拉不到，这两行照样能选——它们只是要写进配置的模型标识。
+     *
+     * @param provider 提供商标识，查价格用
+     * @param picked   第 1 步选的显示名（{@code DeepSeek} / {@code 智谱} / …），
+     *                 用来决定信息表里的键前缀
+     * @param presets  两档预设；空表示这家没有预设（例如 Ollama）
+     */
+    public void setPresets(String provider, String picked, List<ModelPresets.Preset> presets) {
+        this.provider = provider == null ? "" : provider;
+        this.presets = presets == null ? List.of() : presets;
+        // 智谱的条目在信息表里带「智谱/」前缀；DeepSeek 与其余提供商用自己的名字
+        // （DeepSeek 走 OPENAI，但条目是裸键，所以不能加 OpenAI/ 前缀）
+        String keyProvider = "OPENAI".equalsIgnoreCase(this.provider) && "智谱".equals(picked)
+                ? "智谱" : this.provider;
+        List<AiModelInfo.Price> prices = new java.util.ArrayList<>();
+        for (ModelPresets.Preset preset : this.presets) {
+            AiModelInfo.Model info = AiModelInfo.lookup(keyProvider, preset.id());
+            prices.add(info == null ? null : info.price());
+        }
+        this.presetPrices = prices;
+        // 选中的那档如果不在了，清掉
+        if (presetSelected != null && findPreset(presetSelected) == null) {
+            presetSelected = null;
+        }
+        Log.info("[ModelTable] PRESETS_SET | PROVIDER=" + this.provider
+                + " | PICKED=" + picked + " | COUNT=" + this.presets.size());
+    }
+
+    /** 这家提供商有没有预设可用（没有就只能用高级模式手填）。 */
+    public boolean hasPresets() {
+        return !presets.isEmpty();
+    }
+
+    private ModelPresets.Preset findPreset(ModelPresets.Tier tier) {
+        for (ModelPresets.Preset preset : presets) {
+            if (preset.tier() == tier) return preset;
+        }
+        return null;
+    }
+
+    /** 当前是不是高级模式。 */
+    public boolean isAdvancedMode() {
+        return advancedMode;
+    }
+
+    /** 是不是「基础模式且这家有预设」——此时画面只有两行，没有搜索框与完整表格。 */
+    public boolean isBasicMode() {
+        return !advancedMode && hasPresets();
+    }
+
+    /** 切换高级模式。切走时把另一边的选中状态清掉，免得两处都亮着。 */
+    public void setAdvancedMode(boolean advanced) {
+        if (this.advancedMode == advanced) return;
+        this.advancedMode = advanced;
+        this.scrollingCell = null;
+        this.scroll = 0;
+        if (advanced) {
+            // 去高级模式：基础模式选的那档让位给表格选择
+            presetSelected = null;
+        } else {
+            // 回基础模式：表格里的选择让位
+            selectedModel = null;
+            customSelected = false;
+            setFocusedCustom(false);
+        }
+        Log.info("[ModelTable] MODE_CHANGED | ADVANCED=" + advanced);
+    }
+
+    /** 基础模式当前选中的档位；没选返回 {@code null}。 */
+    public ModelPresets.Tier selectedPreset() {
+        return presetSelected;
+    }
+
+    /** 按档位选中（基础模式点行用）。 */
+    private void selectPreset(ModelPresets.Tier tier) {
+        this.presetSelected = tier;
+    }
+
+    /** 基础模式最终要写进 {@code aiModel} 的值。 */
+    private String presetModelId() {
+        ModelPresets.Preset preset = presetSelected == null ? null : findPreset(presetSelected);
+        return preset == null ? null : preset.id();
     }
 
     /** 按当前搜索结果与排序方式重算要画的行。 */
@@ -218,6 +345,10 @@ public class ModelTablePanel {
 
     /** 最终要写进 {@code aiModel} 的值；没有任何有效选择时返回 {@code null}。 */
     public String effectiveModel() {
+        // 基础模式：选的是「快速 / 专家」，写的是它对应的模型标识
+        if (!advancedMode) {
+            return presetModelId();
+        }
         if (customSelected) {
             String value = customValue.trim();
             return value.isEmpty() ? null : value;
@@ -230,20 +361,25 @@ public class ModelTablePanel {
         return customSelected && !customValue.trim().isEmpty();
     }
 
+    /**
+     * 当前是不是选中了「自定义」那一行（不管里面有没有内容）。
+     * <p>进度条那边要用：选了自定义但还没填，也算「已经做了这一步的一部分」。
+     */
+    public boolean isCustomSelected() {
+        return customSelected;
+    }
+
     /** 选中表里的某个模型（点行）。 */
     private void selectModel(String id) {
         this.selectedModel = id;
         this.customSelected = false;
-        if (customBox != null) customBox.setFocused(false);
+        setFocusedCustom(false);
     }
 
     /** 选中「自定义」并把焦点交给输入框。 */
     private void selectCustom() {
         this.customSelected = true;
-        if (customBox != null) {
-            customBox.setFocused(true);
-            setFocusedCustom(true);
-        }
+        setFocusedCustom(true);
     }
 
     /** 自定义输入框的内容变了。 */
@@ -256,8 +392,25 @@ public class ModelTablePanel {
         }
     }
 
+    /**
+     * 把焦点交给（或收回）自定义输入框。
+     *
+     * <p><b>光调 {@code customBox.setFocused} 不够。</b> 这个输入框不在屏幕的
+     * {@code children} 里，屏幕根本不知道它在聚焦；而
+     * {@code AbstractContainerEventHandler.charTyped / keyPressed} 是派发给
+     * {@code this.getFocused()} 的——那个槽位还是 {@code null}，
+     * 于是按键拿到了、字却没人接，表现就是「输入框有光标但打不了字」。
+     * 所以这里同时把状态报给屏幕，由屏幕调自己的 {@code setFocused}。
+     */
     private void setFocusedCustom(boolean focused) {
-        if (customBox != null) customBox.setFocused(focused);
+        if (customBox == null) return;
+        customBox.setFocused(focused);
+        if (focusSink != null) focusSink.accept(focused ? customBox : null);
+    }
+
+    /** 通知屏幕「自定义输入框的聚焦状态变了」。 */
+    public void setFocusSink(java.util.function.Consumer<AbstractWidget> sink) {
+        this.focusSink = sink;
     }
 
     // ================= 控件 =================
@@ -294,6 +447,13 @@ public class ModelTablePanel {
         adder.apply(button);
 
         // 自定义输入框：位置随滚动变化，由 layout() 每帧校正
+        //
+        // 每次 init 都会 new 一个新的，并覆盖字段。屏幕那边的 focused 槽位
+        // 可能还指着上一个（已经被丢弃、不再渲染、也收不到点击的）实例——
+        // 于是 charTyped 继续派发给那个旧对象，玩家看到的就是
+        // 「输入框还在、光标也亮，但打字没反应」。所以重建时要把焦点接过来：
+        // 先记下旧的是不是聚焦着，建好新的之后再补回去。
+        boolean wasCustomFocused = customBox != null && customBox.isFocused();
         CustomModelEditBox custom = new CustomModelEditBox(this.font, 0, 0, 40, ROW_HEIGHT,
                 Component.literal(CUSTOM_LABEL));
         custom.setMaxLength(128);
@@ -303,8 +463,18 @@ public class ModelTablePanel {
         custom.setResponder(this::onCustomEdited);
         this.customBox = custom;
         adder.apply(custom);
-    }
+        if (wasCustomFocused) {
+            // 旧实例上的人已经走不到，焦点挪到新实例并同步给屏幕
+            custom.setFocused(true);
+            if (focusSink != null) focusSink.accept(custom);
+        }
 
+        // 到达这一步时可能已经知道「没有清单」：先把搜索控件藏起来，
+        // 免得第一帧闪一下再被 tick 收掉
+        boolean hideSearch = noModelsMode();
+        box.visible = !hideSearch;
+        button.visible = !hideSearch;
+    }
     /**
      * 点搜索按钮。
      * <p>搜索本身是<b>边打边筛</b>的（responder 里就刷新了），所以这个按钮的实际作用是
@@ -335,8 +505,31 @@ public class ModelTablePanel {
     }
 
     public void tickWidgets() {
-        if (searchBox != null) searchBox.tick();
-        if (customBox != null) customBox.tick();
+        // 基础模式没有搜索框；没有清单时也没有。两种情况都不该继续吃键盘
+        boolean hideSearch = noModelsMode() || (!advancedMode && hasPresets());
+        if (searchBox != null) {
+            searchBox.visible = !hideSearch;
+            searchBox.setFocused(hideSearch ? false : searchBox.isFocused());
+            searchBox.tick();
+        }
+        if (searchButton != null) {
+            searchButton.visible = !hideSearch;
+        }
+        if (customBox != null) {
+            // 基础模式不画自定义输入框，就必须把它一并藏掉。
+            //
+            // 它是通过 addRenderableWidget 挂到屏幕上的独立控件，屏幕自己会把它画出来；
+            // render() 里那个「基础模式直接 return」只挡住了本面板自己的绘制，
+            // 挡不住屏幕。少了这一句，关掉高级模式之后输入框会孤零零留在表格位置上
+            // （而且还能聚焦、还能打字）。
+            //
+            // 「没有清单」那一屏反而是要显示它的，所以只在基础模式藏。
+            customBox.visible = !(!advancedMode && hasPresets());
+            if (!customBox.visible && customBox.isFocused()) {
+                setFocusedCustom(false);
+            }
+            customBox.tick();
+        }
     }
 
     /** 清空搜索框。 */
@@ -356,20 +549,170 @@ public class ModelTablePanel {
         return SEARCH_HEIGHT + 8;
     }
 
-    /** 表格下方那两行注解共占的高度。 */
-    public static int notesHeight(Font font) {
-        return NOTES.length * (font.lineHeight + 1) + 2;
+    /**
+     * 表格<b>外侧</b>下方两行注解占的高度。
+     *
+     * <p>注解会按可用宽度自动换行（见 {@link #drawNotes}），所以高度不再是一个常数：
+     * 屏幕那边要在 {@code init()} 里先用这个值把表格底端往上收，
+     * 再把收完之后的宽度传回来算行数——两边必须用同一份排版逻辑，
+     * 否则算出来的高度和实际画出来的不一样，表格要么压住注解、要么白空一块。
+     *
+     * @param font            字体（估算字宽用）
+     * @param availableWidth  注解可以用的像素宽度
+     */
+    public static int notesHeight(Font font, int availableWidth) {
+        if (availableWidth <= 0) return 0;
+        int lines = 0;
+        for (String note : NOTES) {
+            lines += wrapText(font, note, availableWidth).size();
+        }
+        if (lines == 0) return 0;
+        // 与 drawNotes 逐像素对齐：先是表格底边与第一行之间的空隙，
+        // 再是每一行的 行高 + 行距。少算 NOTE_TOP_GAP 的话，注2 的最后一行
+        // 会落到预留区下面、压到「继续」按钮上
+        return NOTE_TOP_GAP + lines * (font.lineHeight + NOTE_LINE_GAP);
+    }
+
+    /**
+     * 按像素宽度把一段文字拆成多行。
+     *
+     * <p>断行规则分两种：
+     * <ul>
+     *   <li><b>英文单词不可再分</b>：{@code gpt-oss-120b} 劈开之后读起来像两个东西，
+     *       所以遇到单词先看它整块能不能塞进当前行，塞不下就整个挪到下一行；</li>
+     *   <li><b>中文逐字断</b>：一个汉字、一个全角标点本身就是合法的断行点，
+     *       要一直是「还塞得下就继续塞」，而不是退化成「放不下就整段换行」。</li>
+     * </ul>
+     *
+     * <p>旧实现把「连续一段非 ASCII 字符」当成一个不可分割的 token，
+     * 于是 {@code API提供商文档查询，格式：输入/输出/命中} 这半句反复进出
+     * {@link #appendToken} 之后攒成了一个 400 多像素的巨块，塞不进第一行剩下的
+     * 一点空隙就整块挪走，第一行因此空出一大截、第二行只剩几个字。
+     * 现在中文永远逐字接，不会再出现这种「旁边明明还有空间却换行」。
+     */
+    private static List<String> wrapText(Font font, String text, int maxWidth) {
+        List<String> lines = new ArrayList<>();
+        if (text == null || text.isEmpty() || maxWidth <= 0) return lines;
+
+        StringBuilder current = new StringBuilder();
+        // 攒一个英文单词（连续的非空格 ASCII）：它可能跨过 '-' '.' 这类符号，
+        // 但不含中文，因此不会和下面的逐字逻辑混淆
+        StringBuilder word = new StringBuilder();
+
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            boolean asciiWordChar = ch < 128 && ch != ' ';
+
+            if (asciiWordChar) {
+                word.append(ch);
+                continue;
+            }
+
+            // 单词结束：整块接上去（接不下就整块换行，单词本身不拆）
+            if (word.length() > 0) {
+                appendWord(font, lines, current, word.toString(), maxWidth);
+                word.setLength(0);
+            }
+            if (ch == ' ') {
+                // 空格是「断行点」，但仍要真的占一个位：
+                // 全靠丢掉的话，英文就粘成 gpt-oss-120bisaverylongmodel 了。
+                // 放得下就带上，放不下就当作断行点丢掉（行尾不该留空格）
+                if (font.width(current.toString() + ' ') <= maxWidth) {
+                    current.append(' ');
+                } else if (current.length() > 0) {
+                    lines.add(current.toString());
+                    current.setLength(0);
+                }
+                continue;
+            }
+
+            // 中文（含全角标点）：逐字贪心，放得下就继续放
+            appendChar(font, lines, current, ch, maxWidth);
+        }
+
+        if (word.length() > 0) {
+            appendWord(font, lines, current, word.toString(), maxWidth);
+        }
+        if (current.length() > 0) lines.add(current.toString());
+        // 行尾不留空格：空格只用来分隔单词，画在行尾会让文字看起来没对齐
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            int end = line.length();
+            while (end > 0 && line.charAt(end - 1) == ' ') end--;
+            lines.set(i, line.substring(0, end));
+        }
+        return lines;
+    }
+
+    /** 接一个完整的英文单词：当前行放得下就放，否则整块挪到下一行。 */
+    private static void appendWord(Font font, List<String> lines, StringBuilder current,
+                                   String word, int maxWidth) {
+        if (font.width(current.toString() + word) <= maxWidth) {
+            current.append(word);
+            return;
+        }
+        if (current.length() > 0) {
+            lines.add(current.toString());
+            current.setLength(0);
+        }
+        // 单词自己就比整行还宽（很长的一串标识符）：只能硬切，否则它会捅出屏幕
+        if (font.width(word) <= maxWidth) {
+            current.append(word);
+        } else {
+            for (int i = 0; i < word.length(); i++) {
+                appendChar(font, lines, current, word.charAt(i), maxWidth);
+            }
+        }
+    }
+
+    /**
+     * 接一个字符（中文按字断行用）：放得下就接，放不下才换行。
+     *
+     * <p>避头点不能靠「强行塞进去」实现——那样这一行会超出可用宽度，
+     * 在窄窗口下直接捅出表格右边缘。正确做法是把<b>前一个字一起挪到下一行</b>，
+     * 让标点跟着它走。
+     */
+    private static void appendChar(Font font, List<String> lines, StringBuilder current,
+                                   char ch, int maxWidth) {
+        if (font.width(current.toString() + ch) <= maxWidth) {
+            current.append(ch);
+            return;
+        }
+        // 放不下；且这是个不该出现在行首的标点，而本行还有别的字：
+        // 把最后一个字一起带到下一行，标点就不会孤零零地开头
+        if (isClinging(ch) && current.length() > 1) {
+            char carry = current.charAt(current.length() - 1);
+            current.setLength(current.length() - 1);
+            lines.add(current.toString());
+            current.setLength(0);
+            current.append(carry).append(ch);
+            return;
+        }
+        if (current.length() > 0) {
+            lines.add(current.toString());
+            current.setLength(0);
+        }
+        current.append(ch);
+    }
+
+    /** 不该出现在行首的标点（避头点）。 */
+    private static boolean isClinging(char ch) {
+        return "，。、；：？！）】》」』%".indexOf(ch) >= 0;
     }
 
     /**
      * 设定表格可用区域。
-     * <p>由屏幕在 {@code init()} 里算好：上边界在搜索框下面，下边界要让开注解与按钮。
+     * <p>由屏幕在 {@code init()} 里算好：上边界在搜索框下面，下边界已经让开了
+     * 外侧的注解与按钮。
+     *
+     * @param notesWidth 表格下方注解可以用的宽度；{@code 0} 表示这次的区域里不用留注解
      */
-    public void layout(int left, int right, int top, int bottom) {
+    public void layout(int left, int right, int top, int bottom, int notesWidth) {
         this.left = left;
         this.right = right;
         this.tableTop = top;
         this.tableBottom = bottom;
+        this.notesWidth = Math.max(0, notesWidth);
     }
 
     /** 内容行的可视高度。 */
@@ -408,42 +751,15 @@ public class ModelTablePanel {
     }
 
     /**
-     * 画在左下角的那块注解从表格底边往上占掉多少像素。
-     *
-     * <p>与 {@link #drawNotes} 的实际排法严格一致：
-     * <pre>
-     *   底边框       1px
-     *   顶部留白     2px
-     *   每行文字     行高 + 1px
-     * </pre>
-     * 这里少算 1px，滚到底时最后一行就会被衬底压住一条边——
-     * 数值上是 1px，视觉上就是「最后一行永远显示不全」。
-     */
-    private int notesOverlayHeight() {
-        int perLine = this.font.lineHeight + 1;
-        return 1 + 2 + NOTES.length * perLine;
-    }
-
-    /**
      * 可滚动的内容区高度。
      *
-     * <p>画在左下角的注解压在内容之上，所以这里要把它的实际高度让出来——
-     * 否则滚到底时最后一行会被注解盖住，玩家永远看不到它。
-     *
-     * <p><b>必须向下取整到整行</b>：让出的高度（比如 23px）不是 {@link #ROW_HEIGHT} 的倍数，
-     * 直接减会让「内容高 − 有效高」不是整行数，滚动偏移就停在半行上，
-     * 最后一行仍然会被衬底压住一条边。取整之后滚到底正好是整行对齐，
-     * 末行完整露在注解上方。
-     *
-     * <p>表格矮到画不下注解时（{@link #notesEnabled()} 为假）就不必让。
+     * <p>注解已经挪到表格<b>外面</b>，表格自身的区域里没有任何东西压着内容，
+     * 所以这里就是可视高度本身。<b>仍然向下取整到整行</b>：
+     * 否则「内容高 − 有效高」不是整行数，滚动偏移会停在半行上，
+     * 滚到底时最后一行只露出半截。
      */
     private int effectiveBodyHeight() {
-        int available = bodyHeight();
-        if (notesEnabled()) {
-            int free = available - notesOverlayHeight();
-            available = Math.max(ROW_HEIGHT, free / ROW_HEIGHT * ROW_HEIGHT);
-        }
-        return available;
+        return Math.max(ROW_HEIGHT, bodyHeight() / ROW_HEIGHT * ROW_HEIGHT);
     }
 
     private int maxScrollNow() {
@@ -488,12 +804,22 @@ public class ModelTablePanel {
      * @param mouseY 鼠标 Y
      */
     public void render(GuiGraphics graphics, int mouseX, int mouseY) {
+        // 基础模式：只画两行预设 + 价格注，不画搜索框与完整表格
+        if (!advancedMode && hasPresets()) {
+            renderPresets(graphics, mouseX, mouseY);
+            return;
+        }
+        // 没有清单时整个面板只剩一个输入框，表格与搜索框都不出现
+        if (noModelsMode()) {
+            renderNoModels(graphics, mouseX, mouseY);
+            return;
+        }
+
         this.maxScroll = maxScrollNow();
         this.scroll = Math.max(0, Math.min(this.maxScroll, this.scroll));
 
         drawTable(graphics, mouseX, mouseY);
-        // 注解画在表格<b>内部</b>，压在内容之上：这样表格能一直铺到按钮上方，
-        // 不必为了注解在外面留出两行高度（小窗口下一行就是四分之一个可视区）
+        // 注解画在表格<b>外侧</b>下方，不占表格自己的可视区
         drawNotes(graphics);
         drawCustomBoxOverlay(graphics, mouseX, mouseY);
 
@@ -510,7 +836,241 @@ public class ModelTablePanel {
         drawCustomTooltip(graphics, mouseX, mouseY);
     }
 
-    /** 表格外框、表头、内容行、滚动条。 */
+    // ================= 基础模式：两行预设 =================
+
+    /** 基础模式下每行的高度（比表格行高一些：内容更长，要能放下）。 */
+    private static final int PRESET_ROW_HEIGHT = 20;
+    /** 基础模式下的左侧档位列宽度，以及数值列的内边距。 */
+    private static final int PRESET_LABEL_WIDTH = 46;
+    private static final int PRESET_CELL_PAD = 6;
+
+    /**
+     * 基础模式：两行预设（快速 / 专家）+ 下方价格说明。
+     *
+     * <p>每行三列：{@code 档位 | 将使用模型：xxx | 价格：输入/输出/命中}。
+     * 中间那列显示的是「Verity 实际会用的模型」——预设模式下它由 Verity 自己决定，
+     * 所以这里显示的是<b>它将使用的那个模型</b>，而不是玩家随便挑的名字。
+     */
+    private void renderPresets(GuiGraphics graphics, int mouseX, int mouseY) {
+        int top = tableTop;
+        int bottom = top + presets.size() * PRESET_ROW_HEIGHT;
+        int noteY = bottom + 6;
+
+        // 外框
+        graphics.fill(left, top, right, bottom, COLOR_SURFACE);
+        graphics.renderOutline(left, top, right - left, bottom - top, COLOR_BORDER);
+
+        int labelRight = left + PRESET_LABEL_WIDTH;
+
+        for (int i = 0; i < presets.size(); i++) {
+            ModelPresets.Preset preset = presets.get(i);
+            int y = top + i * PRESET_ROW_HEIGHT;
+            boolean hovered = mouseX >= left && mouseX < right
+                    && mouseY >= y && mouseY < y + PRESET_ROW_HEIGHT;
+            boolean selected = presetSelected == preset.tier();
+
+            int bg;
+            if (selected) bg = COLOR_ROW_SELECTED;
+            else if (hovered) bg = COLOR_ROW_HOVER;
+            else bg = i % 2 == 0 ? COLOR_SURFACE : COLOR_ROW_ALT;
+            graphics.fill(left + 1, y + 1, right - 1, y + PRESET_ROW_HEIGHT - 1, bg);
+
+            // 选中行在左侧画一条亮边，和高级模式的选中观感一致
+            if (selected) {
+                graphics.fill(left + 1, y + 1, left + 3, y + PRESET_ROW_HEIGHT - 1,
+                        COLOR_ACCENT);
+            }
+
+            int textY = y + (PRESET_ROW_HEIGHT - this.font.lineHeight) / 2;
+
+            // 1. 档位名
+            graphics.drawString(this.font, preset.tier().label(),
+                    left + PRESET_CELL_PAD + 4, textY,
+                    selected ? COLOR_ACCENT : COLOR_TEXT, false);
+
+            // 2. 将使用模型：xxx
+            String modelText = "将使用模型：" + preset.display();
+            int modelX = labelRight + PRESET_CELL_PAD;
+            graphics.drawString(this.font, trimToWidth(modelText,
+                            presetPriceX() - modelX - PRESET_CELL_PAD),
+                    modelX, textY, selected ? COLOR_TEXT_FOCUS : COLOR_TEXT, false);
+
+            // 3. 价格
+            AiModelInfo.Price price = i < presetPrices.size() ? presetPrices.get(i) : null;
+            graphics.drawString(this.font, presetPriceText(i),
+                    presetPriceX(), textY,
+                    price == null ? COLOR_TEXT_DIM : COLOR_TEXT, false);
+
+            // 竖分隔线
+            graphics.fill(labelRight, y + 1, labelRight + 1, y + PRESET_ROW_HEIGHT - 1,
+                    0xFF3F3F3F);
+        }
+
+        // 行与行之间的横线
+        for (int i = 1; i < presets.size(); i++) {
+            int y = top + i * PRESET_ROW_HEIGHT;
+            graphics.fill(left + 1, y, right - 1, y + 1, 0xFF3F3F3F);
+        }
+
+        // 下方说明：只有价格这一条（基础模式没有能力列）。
+        // 用「注：」而不是「注2：」——这一屏没有注1，编号会让人以为漏了一行
+        int noteWidth = right - left - 8;
+        for (String line : wrapText(this.font, GuideTexts.NOTE_PRICE_BASIC, noteWidth)) {
+            graphics.drawString(this.font, Component.literal(line), left + 4, noteY,
+                    COLOR_NOTE, false);
+            noteY += this.font.lineHeight + NOTE_LINE_GAP;
+        }
+    }
+
+    /**
+     * 价格列的左边缘。
+     *
+     * <p>不用固定比例：价格文本长度差别很大（「免费」45px，
+     * 「价格：5.4/32.4/0.54 元/百万Token」170px 以上），按 58% 切会出现
+     * 长价格压到右边界、短价格浪费半列。这里取「本屏最长的那条价格文本」
+     * 反推起点，既保证不溢出，又把剩下的宽度全留给模型名。
+     */
+    private int presetPriceX() {
+        int longest = 0;
+        for (int i = 0; i < presets.size(); i++) {
+            longest = Math.max(longest, this.font.width(presetPriceText(i)));
+        }
+        int priceLeft = right - PRESET_CELL_PAD - longest;
+        // 保底：给模型名留至少 60px，否则宁可压价格列也不让模型名消失
+        int minForModel = left + PRESET_LABEL_WIDTH + 60;
+        return Math.max(minForModel, Math.min(priceLeft, right - 40));
+    }
+
+    /** 第 {@code index} 行的价格文本（不含绘制）。 */
+    private String presetPriceText(int index) {
+        AiModelInfo.Price price = index < presetPrices.size() ? presetPrices.get(index) : null;
+        if (price == null) return "价格：未知";
+        // 免费的不加单位：那串「元/百万Token」对 0 元没有意义，还会让单元格变挤
+        if (price.isFree()) return "价格：免费";
+        return "价格：" + price.compact() + " 元/百万Token";
+    }
+
+    /**
+     * 把文字截到指定像素宽度内，超出部分换成省略号。
+     * <p>基础模式下中间那列是「将使用模型：xxx」，模型名可能很长，
+     * 不截会直接压到右边的价格列上。
+     */
+    private String trimToWidth(String text, int maxWidth) {
+        if (maxWidth <= 0) return "";
+        if (this.font.width(text) <= maxWidth) return text;
+        String ellipsis = "…";
+        int budget = maxWidth - this.font.width(ellipsis);
+        if (budget <= 0) return "";
+        StringBuilder sb = new StringBuilder();
+        int used = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            int w = this.font.width(String.valueOf(ch));
+            if (used + w > budget) break;
+            sb.append(ch);
+            used += w;
+        }
+        return sb + ellipsis;
+    }
+
+    /** 基础模式下 `(x, y)` 落在第几行；不在任何一行上返回 {@code -1}。 */
+    private int presetRowAt(double mouseX, double mouseY) {
+        if (mouseX < left || mouseX >= right) return -1;
+        int top = tableTop;
+        if (mouseY < top) return -1;
+        int index = (int) ((mouseY - top) / PRESET_ROW_HEIGHT);
+        return index >= 0 && index < presets.size() ? index : -1;
+    }
+
+    // ================= 没有清单：只显示一个输入框 =================
+
+    /**
+     * 当前是不是「拿不到模型清单」的状态。
+     * <p>此时搜索框与表格全部不画：一张空表既不能搜也不能选，
+     * 留着只会让人以为「在加载」或「该有个模型却没出来」。
+     */
+    private boolean noModelsMode() {
+        return allRows.isEmpty();
+    }
+
+    /**
+     * 没有清单时的布局：标题下那行提示，再下面一个自定义模型输入框。
+     * <p>输入框摆在提示下方的固定位置，宽度与搜索框那一行对齐。
+     */
+    private void renderNoModels(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (customBox == null) return;
+
+        int x0 = noModelsBoxLeft();
+        int width = noModelsBoxWidth();
+        int y = noModelsBoxY();
+
+        customBox.setX(x0);
+        customBox.setY(y);
+        customBox.setWidth(width);
+        customBox.setVisible(true);
+        // 这个状态下唯一的输入途径就是它，没有「表内模型」可选，
+        // 所以始终当作已选中「自定义」，不必等玩家先点一下。
+        // <p>注意：这里每帧写一次只是为了让「无清单」这一屏自洽，
+        // 一旦清单回来、走回 drawCustomBoxOverlay，这个值仍然有效
+        // （它本来就该是 true，因为玩家在这个状态下只能填自定义模型名）。
+        customSelected = true;
+
+        // 顺序与 drawCustomBoxOverlay 一致：输入框 → 边框 → 提示文字，
+        // 中间不夹 drawString（理由见那段注释）
+        customBox.render(graphics, mouseX, mouseY, 0f);
+        graphics.renderOutline(x0 - 1, y, width + 2, ROW_HEIGHT, COLOR_INPUT_BORDER);
+        customBox.drawHint(graphics);
+
+        graphics.flush();
+    }
+
+    /**
+     * 没有清单时那行说明文字的 Y。
+     *
+     * <p>贴着标题下面开始，而不是从 {@link #tableTop} 起算——那个位置是给
+     * 「搜索框那一行」留的，这个状态下搜索框不画，从那里起算会凭空空出一整行，
+     * 看上去像有块东西加载失败没显示。
+     */
+    public int noModelsHintY() {
+        return hintAnchorY;
+    }
+
+    /**
+     * 告诉面板「没有清单时的内容从哪里开始」。
+     * <p>屏幕知道标题画到哪一行，这里只管把提示与输入框接在它下面。
+     */
+    public void setHintAnchorY(int y) {
+        this.hintAnchorY = y;
+    }
+
+    /** 没有清单时输入框的顶端。 */
+    private int noModelsBoxY() {
+        return noModelsHintY() + this.font.lineHeight + NO_MODELS_GAP;
+    }
+
+    /** 没有清单时输入框下方那行状态文字的 Y（紧接在输入框下面）。 */
+    public int noModelsStatusY() {
+        return noModelsBoxY() + ROW_HEIGHT + NO_MODELS_STATUS_GAP;
+    }
+
+    /** 没有清单时输入框的左边缘：与正常状态下的搜索框对齐。 */
+    private int noModelsBoxLeft() {
+        return left;
+    }
+
+    /** 没有清单时输入框的宽度：铺满整行。 */
+    private int noModelsBoxWidth() {
+        return Math.max(80, right - left);
+    }
+
+    /** 提示文字与输入框之间的空隙。 */
+    private static final int NO_MODELS_GAP = 10;
+    /** 输入框与下方状态文字之间的空隙。 */
+    private static final int NO_MODELS_STATUS_GAP = 6;
+
+    /**
+     * 表格外框、表头、内容行、滚动条。
+     */
     private void drawTable(GuiGraphics graphics, int mouseX, int mouseY) {
         int bottom = tableBottomEdge();
 
@@ -704,59 +1264,25 @@ public class ModelTablePanel {
     }
 
     /**
-     * 表格<b>内部</b>左下角的两行灰色注解。
+     * 表格<b>外面</b>、正下方两行灰色注解。
      *
-     * <p>压在内容之上而不是单独占一行：表格要铺满「搜索框下方 ~ 继续按钮上方」这一整段，
-     * 外面没有地方再放两行字。注解放在左下角、叠在半透明底上，滚动的行从它下面经过，
-     * 读起来仍然是「表格的脚注」。
+     * <p>以前是压在表格左下角的内容之上：那会遮住最后几行，还要在算滚动上限时
+     * 硬让出一块高度，滚到底时末行永远被衬底压住一条边。现在挪到表格外侧，
+     * 表格自己的可视区完全交给内容，不必再让任何高度。
      *
-     * <p>为了不让它把最后几行遮死，内容区在算滚动上限时额外让出了这段高度
-     * （见 {@link #notesBlockHeight()}），滚到底时最后一行会完整露在注解上方。
+     * <p>宽度不够时按 {@link #wrapText} 的规则自动换行，不再截断成省略号——
+     * 「注2」里有汇率换算、格式说明这些玩家真会去读的信息，截掉就白写了。
      */
     private void drawNotes(GuiGraphics graphics) {
-        if (!notesEnabled()) return;
-        int blockHeight = notesOverlayHeight();
-        int top = tableBottomEdge() - 1 - blockHeight;
-
-        // 半透明衬底：文字压在行内容上时仍然读得清
-        graphics.fill(left + 1, top, contentRight(), tableBottomEdge() - 1, COLOR_NOTE_BG);
-
-        int y = top + 2;
+        if (notesWidth <= 0) return;
+        int y = tableBottomEdge() + NOTE_TOP_GAP;
         for (String note : NOTES) {
-            graphics.drawString(this.font, trimToWidth(note, contentRight() - left - 8),
-                    left + 4, y, COLOR_NOTE, false);
-            y += this.font.lineHeight + 1;
+            for (String line : wrapText(this.font, note, notesWidth)) {
+                graphics.drawString(this.font, Component.literal(line), left + NOTE_INSET, y,
+                        COLOR_NOTE, false);
+                y += this.font.lineHeight + NOTE_LINE_GAP;
+            }
         }
-    }
-
-    /**
-     * 表格矮到放不下注解时不画。
-     * <p>注解可以没有，能看见的模型行不能没有——极端窗口下优先保住内容。
-     */
-    private boolean notesEnabled() {
-        return bodyHeight() >= notesOverlayHeight() + 3 * ROW_HEIGHT;
-    }
-
-    /**
-     * 把文字截到指定像素宽度内，超出部分换成省略号。
-     * <p>注解是固定长句，小窗口下按整行画会直接捅出表格右边，只能截断。
-     */
-    private String trimToWidth(String text, int maxWidth) {
-        if (maxWidth <= 0) return "";
-        if (this.font.width(text) <= maxWidth) return text;
-        String ellipsis = "…";
-        int budget = maxWidth - this.font.width(ellipsis);
-        if (budget <= 0) return "";
-        StringBuilder sb = new StringBuilder();
-        int used = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char ch = text.charAt(i);
-            int w = this.font.width(String.valueOf(ch));
-            if (used + w > budget) break;
-            sb.append(ch);
-            used += w;
-        }
-        return sb + ellipsis;
     }
 
     /**
@@ -861,6 +1387,11 @@ public class ModelTablePanel {
             AiModelInfo.Price price = row.price();
             if (price == null) {
                 lines.add(Component.literal("价格：未知").withStyle(ChatFormatting.GRAY));
+                return lines;
+            }
+            // 免费模型不必逐项列 0：那三行读起来像「数据缺失」
+            if (price.isFree()) {
+                lines.add(Component.literal("价格：免费").withStyle(ChatFormatting.WHITE));
                 return lines;
             }
             lines.add(Component.literal("百万Token输入：" + value(price.input()) + " 元")
@@ -972,6 +1503,26 @@ public class ModelTablePanel {
      */
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button != 0 && button != 1) return false;
+
+        // 基础模式：只有两行预设可点
+        if (!advancedMode && hasPresets()) {
+            if (button != 0) return false;
+            int row = presetRowAt(mouseX, mouseY);
+            if (row < 0) return false;
+            selectPreset(presets.get(row).tier());
+            Log.info("[ModelTable] PRESET_PICKED | TIER=" + presets.get(row).tier()
+                    + " | MODEL=" + presets.get(row).id());
+            return true;
+        }
+
+        // 没有清单时只有一个输入框，点击只认它
+        if (noModelsMode()) {
+            if (button != 0 || customBox == null) return false;
+            if (!isCustomBoxHit(mouseX, mouseY)) return false;
+            setFocusedCustom(true);
+            return customBox.mouseClicked(mouseX, mouseY, button);
+        }
+
         if (mouseX < left || mouseX >= right) return false;
 
         // 滚动条优先：它在最右侧一条窄带里，不该被当成「点了某一行」
@@ -1019,15 +1570,20 @@ public class ModelTablePanel {
         }
         if (rowIndex == totalRowCount() - 1) {
             // 先判「点在输入框上」：那时应该只是移动光标，不该把整行重新选一遍
-            if (customSelected && customBox != null && customBox.getX() >= 0
-                    && mouseX >= customBox.getX()
-                    && mouseX < customBox.getX() + customBox.getWidth()
-                    && mouseY >= customBox.getY()
-                    && mouseY < customBox.getY() + customBox.getHeight()) {
+            if (customSelected && isCustomBoxHit(mouseX, mouseY)) {
+                // 必须在这里显式给焦点。
+                // EditBox 的 mouseClicked 只管挪光标，<b>不会</b>把自己设为聚焦——
+                // 在正常的控件树里这件事由 Screen 的 setFocused 完成，
+                // 而这个输入框既不在 renderables 也不在 children 里（它是随滚动
+                // 每帧被自绘并重摆位置的），整条点击链上没有任何一环会替它做。
+                // 少了这一句，点击只挪一个看不见的光标，打字则完全没反应
+                // （charTyped 只派发给持有焦点的控件）。
+                setFocusedCustom(true);
                 return customBox.mouseClicked(mouseX, mouseY, button);
             }
             selectCustom();
             // 点左列或右边的空白：把焦点交给输入框，玩家可以直接开始打字
+            setFocusedCustom(true);
             return customBox != null && customBox.mouseClicked(
                     customBox.getX() + 2, customBox.getY() + customBox.getHeight() / 2, button);
         }
@@ -1044,6 +1600,9 @@ public class ModelTablePanel {
     /** 滚轮：一次滚一行。 */
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (mouseX < left || mouseX >= right) return false;
+        // 基础模式与「没有清单」都没有可滚的内容
+        if (!advancedMode && hasPresets()) return false;
+        if (noModelsMode()) return false;
         if (mouseY < tableTop || mouseY >= tableBottomEdge()) return false;
         if (maxScrollNow() <= 0) return false;
         int before = scroll;
@@ -1080,6 +1639,20 @@ public class ModelTablePanel {
     /** 点击是否落在任一面板区域上（用于把焦点从输入框上摘下来）。 */
     public boolean contains(double mouseX, double mouseY) {
         return mouseX >= left && mouseX < right && mouseY >= tableTop && mouseY < tableBottomEdge();
+    }
+
+    /**
+     * 点击是否落在自定义输入框本身（不是它所在的那一行）上。
+     * <p>屏幕那边<b>不再</b>用它判「要不要收焦点」了：点「自定义」那一行的
+     * 左列时焦点也已经交给输入框，但这里判不到。现在屏幕只看
+     * {@link #isCustomFocused()}。这个方法留给「点在输入框本体上」的其它判断用。
+     */
+    public boolean isCustomBoxHit(double mouseX, double mouseY) {
+        if (customBox == null || !customBox.visible) return false;
+        return mouseX >= customBox.getX()
+                && mouseX < customBox.getX() + customBox.getWidth()
+                && mouseY >= customBox.getY()
+                && mouseY < customBox.getY() + customBox.getHeight();
     }
 
     // ================= 内部控件 =================

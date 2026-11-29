@@ -43,4 +43,13 @@ public final class GuideTexts {
     public static final String NOTE_PRICE =
             "注2：价格信息为手动收集，部分信息经过汇率换算，仅供参考，"
                     + "准确信息请前往API提供商文档查询，格式：输入/输出/命中";
+
+    /**
+     * 基础模式（两行预设）下方的注解。
+     * <p>与 {@link #NOTE_PRICE} 相比只差开头：基础模式没有注1，写成「注2」会让人
+     * 以为上面还有一条注1没显示出来。
+     */
+    public static final String NOTE_PRICE_BASIC =
+            "注：价格信息为手动收集，部分信息经过汇率换算，仅供参考，"
+                    + "准确信息请前往API提供商文档查询，格式：输入/输出/命中";
 }
