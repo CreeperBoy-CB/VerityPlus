@@ -1,6 +1,7 @@
 package com.cb2495.verityplus.screen;
 
 import com.cb2495.verityplus.config.GameState;
+import com.cb2495.verityplus.config.VerityConfigManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.network.chat.Component;
@@ -34,7 +35,13 @@ public final class ResumePrompt {
                         // 跳回上次那一页继续
                         mc.setScreen(GuideScreen.fromCurrentPage(null));
                     } else {
-                        // 回到欢迎页重来。欢迎页有「跳过」，想彻底放弃的玩家走那条
+                        // 从头开始：先把上次的 AI 与语音配置清回模板默认，再回欢迎页。
+                        //
+                        // 不清的话「从头开始」只是重画了界面：每一步的回填都来自
+                        // restoreAnswersFromConfig()，它从配置文件倒推，
+                        // 于是每一步显示的都是上次填好的值，等于没重来。
+                        VerityConfigManager.resetAiAndVoiceSettings();
+                        GuideScreen.resetAnswersForFreshStart();
                         mc.setScreen(GuideScreen.start(null));
                     }
                 },

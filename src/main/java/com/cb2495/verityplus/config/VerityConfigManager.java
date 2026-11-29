@@ -126,6 +126,80 @@ public class VerityConfigManager {
         return parsed;
     }
 
+    // ========== 「从头开始」：把 AI 与语音两段恢复成模板默认 ==========
+
+    /**
+     * 把 {@code verity-common.toml} 的 {@code [AISettings]} 与 {@code [VoiceSettings]}
+     * 两段恢复成内置模板的默认值。
+     *
+     * <p>「从头开始」必须真的清掉上次配置，否则引导会一路带着旧值：
+     * 每一步回填都靠 {@code restoreAnswersFromConfig()} 从配置倒推，
+     * 配置不清，玩家看到的就还是上次填的那一份，等于「重来」了个界面。
+     *
+     * <p>只清这两段：
+     * <ul>
+     *   <li>{@code [GeneralSettings]} 是游戏性设置（是否吃村民、白天数），与 AI 配置无关；</li>
+     *   <li>{@code [SpeechSettings]} 是语音识别，向导不涉及。</li>
+     * </ul>
+     * 玩家在这两段里的调校不该被「重新配置 AI」连累。
+     *
+     * @return {@code true} 表示写入成功
+     */
+    public static boolean resetAiAndVoiceSettings() {
+        Map<String, String> defaults = templateDefaults();
+        if (defaults.isEmpty()) {
+            Log.warn("模板默认值不可用，「从头开始」未清空配置");
+            return false;
+        }
+        Path file = configFile();
+        List<String> lines = ConfigFileUtils.readLines(file);
+        if (lines.isEmpty()) {
+            // 文件不存在或读不到：铺一份全新的模板就是最干净的清空
+            copyTemplatesIfMissing();
+            cached = null;
+            VerityConfigReloader.reloadVerityConfig(file);
+            return true;
+        }
+
+        // 按「当前行落在哪一段」替换值：只动 AISettings / VoiceSettings 里的键，
+        // 其余段落原样保留（包括玩家写的注释）
+        String section = "";
+        int changed = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            String trimmed = lines.get(i).trim();
+            if (trimmed.startsWith("[")) {
+                int end = trimmed.indexOf(']');
+                section = end > 1 ? trimmed.substring(1, end) : "";
+                continue;
+            }
+            if (trimmed.isEmpty() || trimmed.charAt(0) == '#') continue;
+            if (!AI_SECTIONS.contains(section)) continue;
+
+            int eq = trimmed.indexOf('=');
+            if (eq <= 0) continue;
+            String key = trimmed.substring(0, eq).trim();
+            String def = defaults.get(key);
+            if (def == null) continue;
+            // 保留原有缩进，只换掉等号右边的值
+            int indent = lines.get(i).indexOf(key);
+            String prefix = indent > 0 ? lines.get(i).substring(0, indent) : "";
+            lines.set(i, prefix + key + " = " + def);
+            changed++;
+        }
+        ConfigFileUtils.writeLines(file, lines);
+        // 内存缓存也要作废，否则紧接着的读取还会拿到旧值
+        cached = null;
+        // 让 Verity 立刻重载：不清的话游戏里还在用上一套 Key 与模型，
+        // 玩家「从头开始」了却发现游戏里行为没变
+        VerityConfigReloader.reloadVerityConfig(file);
+        Log.info("[Guide] AI_CONFIG_RESET | FILE=" + file + " | KEYS=" + changed);
+        return true;
+    }
+
+    /** 允许「从头开始」重置的段落名。 */
+    private static final Set<String> AI_SECTIONS =
+            java.util.Set.of("AISettings", "VoiceSettings");
+
     // 提供商的端点、API 格式、Key 地址与模型统一由 Providers 提供，
     // 这里只做转发，避免出现第二份提供商清单。
     // （原本 API_FORMATS 这个字段也一并删掉了：它只是 Providers 的副本。）
@@ -198,6 +272,7 @@ public class VerityConfigManager {
             else if (ConfigFileUtils.lineMatchesKey(line, "aiModel")) data.model = ConfigFileUtils.extractStringValue(line);
             else if (ConfigFileUtils.lineMatchesKey(line, "aiProvider")) data.provider = ConfigFileUtils.extractStringValue(line);
             else if (ConfigFileUtils.lineMatchesKey(line, "aiThink")) data.think = ConfigFileUtils.parseBoolean(line);
+            else if (ConfigFileUtils.lineMatchesKey(line, "useCustomAiModel")) data.useCustomModel = ConfigFileUtils.parseBoolean(line);
             else if (ConfigFileUtils.lineMatchesKey(line, "ttsProvider")) data.ttsProvider = ConfigFileUtils.extractStringValue(line);
             else if (ConfigFileUtils.lineMatchesKey(line, "useTTS")) data.useTTS = ConfigFileUtils.parseBoolean(line);
         }
@@ -253,6 +328,7 @@ public class VerityConfigManager {
         ConfigFileUtils.replaceOrAddString(lines, "apiKey", data.apiKey);
         ConfigFileUtils.replaceOrAddString(lines, "aiEndpoint", data.endpoint);
         ConfigFileUtils.replaceOrAddString(lines, "aiModel", data.model);
+        ConfigFileUtils.replaceOrAddRaw(lines, "useCustomAiModel", String.valueOf(data.useCustomModel));
         ConfigFileUtils.replaceOrAddRaw(lines, "aiThink", String.valueOf(data.think));
         ConfigFileUtils.replaceOrAddRaw(lines, "useTTS", String.valueOf(data.useTTS));
         ConfigFileUtils.replaceOrAddString(lines, "ttsProvider", data.ttsProvider);
@@ -387,6 +463,14 @@ public class VerityConfigManager {
         public boolean think = false;
         public boolean useTTS = true;
         public String ttsProvider = "LOCAL";
+        /**
+         * Verity 的 {@code useCustomAiModel}。
+         * <p>决定 {@code aiModel} 会不会被真正采用：Verity 的
+         * {@code AiModelPreset.resolve} 在它为 false 时直接返回预设模型，
+         * 把 {@code aiModel} 整个忽略掉。基础模式（快速/专家）写 false，
+         * 高级模式选的具体模型写 true。
+         */
+        public boolean useCustomModel = false;
 
         /** 值副本；缓存与界面之间靠它隔离。 */
         public ConfigData copy() {
@@ -398,6 +482,7 @@ public class VerityConfigManager {
             copy.think = this.think;
             copy.useTTS = this.useTTS;
             copy.ttsProvider = this.ttsProvider;
+            copy.useCustomModel = this.useCustomModel;
             return copy;
         }
     }

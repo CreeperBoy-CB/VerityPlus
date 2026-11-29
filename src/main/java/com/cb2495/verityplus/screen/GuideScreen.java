@@ -5,6 +5,7 @@ import com.cb2495.verityplus.client.OllamaSetupScreenZh;
 import com.cb2495.verityplus.config.AiModelInfo;
 import com.cb2495.verityplus.config.GameState;
 import com.cb2495.verityplus.config.ModelCatalog;
+import com.cb2495.verityplus.config.ModelPresets;
 import com.cb2495.verityplus.config.Providers;
 import com.cb2495.verityplus.config.ProxyConfig;
 import com.cb2495.verityplus.config.VerityConfigManager;
@@ -210,31 +211,31 @@ public class GuideScreen extends Screen {
      */
     private static ModelTablePanel modelPanel = null;
 
+    /** 第 3 步右上角的「高级模式」勾选框。 */
+    private AdvancedCheckbox advancedCheckbox = null;
+
+    /**
+     * 第 3 步已经写进配置的那个模型值。
+     * <p>用来判断「玩家的选择变了没有」：变了就立刻写，没变就什么都不做。
+     * {@code null} 表示这一步里还没写过任何东西。
+     */
+    private String appliedModel = null;
+
+    /** 与 {@link #appliedModel} 配套的 {@code useCustomAiModel} 值。 */
+    private boolean appliedCustomModel = false;
+
+    /** 正在等待防抖的模型值（自定义输入框打字时用）；{@code null} 表示没有在等。 */
+    private String pendingModel = null;
+    private boolean pendingCustomModel = false;
+    /** 上面那个值最后一次变化的时间戳。 */
+    private long modelEditAtMs = 0L;
+
     /**
      * 第 3 步的模型清单。{@code null} 表示还没加载过。
      * <p>清单来自第 2 步验 Key 时落盘的 {@code .cache/verity_plus/ai_models.json}，
      * 每次到达这一步还会再拉一次（见 {@link #refreshModelEntries()}）。
      */
     private static List<ModelCatalog.Entry> modelEntries = null;
-
-    /**
-     * 自定义输入框是不是<b>已经填完</b>（停下打字满 1 秒）。
-     * <p>需求：选中模型进度 +2，选自定义 +1；自定义里连续打字时保持 +1，
-     * 停手满 1 秒升到 +2。自动进来的这一步则保持 +1，等玩家真的改了才 +2。
-     */
-    private static boolean customSettled = false;
-
-    /** 自定义输入框最后一次内容变化的时间戳。 */
-    private static long customLastTypedAt = 0L;
-
-    /** 玩家是否已经在这一步动过手（选过表里某一行、或改过自定义输入框）。 */
-    private static boolean modelStepTouched = false;
-
-    /** 自定义输入框内容在上一帧的样子，用来识别「玩家又敲了一个字」。 */
-    private static String customPrevText = null;
-
-    /** 「打 1 秒后升级」的判定窗口。 */
-    private static final long CUSTOM_SETTLE_MS = 1000L;
 
     /**
      * 模型清单的刷新状态。
@@ -449,13 +450,29 @@ public class GuideScreen extends Screen {
         modelPanel = null;
         modelEntries = null;
         modelRefreshState = ModelRefreshState.IDLE;
-        customSettled = false;
-        customLastTypedAt = 0L;
-        customPrevText = null;
-        modelStepTouched = false;
         // 新一轮：允许再从配置里补一次
         stepAnswersRestored = false;
     }
+    /**
+     * 「从头开始」：清掉所有跨页存活的答案，连「从配置回填」也一并关掉。
+     *
+     * <p>光调 {@link #resetStepAnswers()} 不够：那只清内存，下一次进入任一步时
+     * {@code restoreAnswersFromConfig()} 又会把<b>配置文件里的旧值</b>读回来，
+     * 于是玩家每走一步看到的都是上次填好的东西。
+     * 所以这里在清内存的同时，把 {@code stepAnswersRestored} 置上，
+     * 让这一轮不再从配置回填——真正的「空白开始」。
+     *
+     * <p>配置文件本身由 {@code VerityConfigManager.resetAiAndVoiceSettings()} 清。
+     */
+    public static void resetAnswersForFreshStart() {
+        resetStepAnswers();
+        // 这一轮不许回填：配置已经被清空，剩下的只有玩家新填的
+        stepAnswersRestored = true;
+        // 进度条动画也回到起点，否则会从上次的进度开始播
+        resetBarAnimation();
+        Log.info("[Guide] FRESH_START | ANSWERS_CLEARED");
+    }
+
     /** 第 {@code step} 步（1 起算）。 */
     public static GuideScreen step(int step, Runnable onFinished) {
         return new GuideScreen(Position.STEP, step, onFinished);
@@ -1531,6 +1548,12 @@ public class GuideScreen extends Screen {
             text = cleaned;
         }
         apiKeyText = text;
+        // 换了 Key 之后，内存里那份清单就不再代表「这个账号能调什么」。
+        // 不清掉的话，第 3 步会拿上一把 Key 的清单铺表，而且因为「缓存命中」
+        // 连补拉的请求都不会发——玩家看到的就是别的账号的模型列表
+        if (!text.trim().equals(checkedApiKey)) {
+            invalidateModelCache();
+        }
         // 右侧按钮的字要跟着在「📋」与「×」之间切
         if (keyActionButton != null) {
             keyActionButton.setMessage(actionLabel());
@@ -1613,7 +1636,14 @@ public class GuideScreen extends Screen {
                 // 验证通过：立刻写进配置，玩家后面就算跳过几步也已经配好了
                 writeApiKeyToConfig(key);
             }
-        }, savedPath -> Log.info("[Guide] MODELS_FILE_READY | PATH=" + savedPath));
+        }, savedPath -> {
+            Log.info("[Guide] MODELS_FILE_READY | PATH=" + savedPath);
+            // 验 Key 顺带把 /models 的响应写盘了，这就是第 3 步要用的那份清单。
+            // 立刻读进内存：等玩家到第 3 步时直接铺表，不用再发一次请求
+            if (savedPath != null) {
+                loadModelEntriesFromCache();
+            }
+        });
     }
 
     /**
@@ -1853,15 +1883,66 @@ public class GuideScreen extends Screen {
         loadModelEntriesFromDisk();
 
         ModelTablePanel panel = modelPanel();
+        // 基础模式那两行预设：与 /models 清单无关，先灌进去。
+        // 带上第 1 步选的显示名：DeepSeek 与智谱在 Verity 侧都是 OPENAI，
+        // 只看 provider 分不出是哪一家
+        panel.setPresets(apiKeyProviderId(), pickedProvider,
+                ModelPresets.forProvider(apiKeyProviderId(), pickedProvider));
         panel.initWidgets(this::addRenderableWidget,
                 modelTableLeft(), modelTableRight(), modelSearchY());
         // initWidgets 里有 setValue 会回调 responder，但此时表格还没有数据；
         // 再刷一次视图，保证搜索框恢复出来的关键字立刻生效
-        panel.layout(modelTableLeft(), modelTableRight(), modelTableTop(), modelTableBottom());
+        panel.layout(modelTableLeft(), modelTableRight(), modelTableTop(), modelTableBottom(),
+                modelNotesFit() ? modelNotesWidth() : 0);
+        initAdvancedModeCheckbox();
 
         this.setFocused(null);
 
-        // 每次到达这一步都重新拉一次：表里显示的必须是「此刻这个账号真能调的模型」
+        // 第 2 步验 Key 时已经把 /models 的响应写进 ai_models.json 了，
+        // 这里直接读它，不再重复请求一次
+        loadModelEntriesFromCache();
+    }
+
+    /**
+     * 「高级模式」勾选框：画在表格右上角外侧。
+     * <p>用自绘的方块而不是原版 Checkbox 控件：原版那个带一整行文字与背景，
+     * 摆在右上角会把标题那一行挤歪。这里只要一个方块 + 一行字，点击区域另算。
+     */
+    private void initAdvancedModeCheckbox() {
+        this.advancedCheckbox = new AdvancedCheckbox(
+                advancedCheckboxX(), advancedCheckboxY(),
+                () -> modelPanel().isAdvancedMode(),
+                value -> {
+                    modelPanel().setAdvancedMode(value);
+                    // 切到高级模式后要重新布局：表格顶端会往下让出搜索框那一行
+                    modelTableLayoutChanged();
+                });
+    }
+
+    /** 模式切换后重排：表格区域变了，注解是否放得下也要重算。 */
+    private void modelTableLayoutChanged() {
+        ModelTablePanel panel = modelPanel();
+        panel.layout(modelTableLeft(), modelTableRight(), modelTableTop(), modelTableBottom(),
+                modelNotesFit() ? modelNotesWidth() : 0);
+    }
+
+    /** 「高级模式」勾选框的位置：表格右上角外侧、标题右边。 */
+    private int advancedCheckboxX() {
+        return modelTableRight() - AdvancedCheckbox.TOTAL_WIDTH;
+    }
+
+    private int advancedCheckboxY() {
+        return providerQuestionY() - 3;
+    }
+
+    /**
+     * 没有可用缓存时（比如玩家跳过了第 2 步）才去补拉一次。
+     * <p>放在渲染时按需调用，而不是 init 里无条件发：缓存命中时应当一次请求都不发。
+     */
+    private void maybeFetchModels() {
+        if (!modelEntries.isEmpty()) return;
+        if (modelRefreshState == ModelRefreshState.LOADING) return;
+        Log.info("[Guide] MODELS_CACHE_MISS | FETCHING=1");
         refreshModelEntries();
     }
 
@@ -1879,12 +1960,53 @@ public class GuideScreen extends Screen {
     }
 
     /**
+     * 丢掉内存里的清单（不动磁盘）。
+     * <p>什么时候用：Key 变了，现有清单不再代表当前账号；
+     * 或者刚刚铺完缓存，要让在途的旧刷新结果作废。
+     */
+    private void invalidateModelCache() {
+        modelRefreshGeneration++;
+        modelEntries = List.of();
+        modelRefreshState = ModelRefreshState.IDLE;
+        if (modelPanel != null) {
+            modelPanel.setModels(apiKeyProviderId(),
+                    AiModelInfo.isAggregator(apiKeyBaseUrl()), List.of());
+        }
+    }
+
+    /**
+     * 用磁盘上那份清单刷新表，<b>不再发请求</b>。
+     *
+     * <p>为什么不用再拉一次：第 2 步验 Key 时，{@code ApiKeyValidator.checkAsync}
+     * 已经把那一次 {@code /models} 的响应体原样写进了 {@code ai_models.json}
+     * （见 {@code saveModels}），用的就是同一个 Base URL。
+     * 也就是说「验完 Key 走到第 3 步」这个时刻，磁盘上的清单就是刚验过的那把 Key
+     * 对应的那一份——再发一次请求拿到的只会是同一份数据。
+     *
+     * <p>以前每次到达都重拉，代价是这一步必然卡一下「正在刷新模型列表……」，
+     * 而且那一下网络抖动就换来一个失败提示。
+     *
+     * <p>真正会「缺」缓存的情况：玩家跳过第 2 步直接点上来、Key 根本没验过。
+     * 那种情况由 {@link #maybeFetchModels()} 补拉一次。
+     */
+    private void loadModelEntriesFromCache() {
+        modelRefreshState = ModelRefreshState.IDLE;
+        loadModelEntriesFromDisk();
+        modelRefreshState = modelEntries.isEmpty()
+                ? ModelRefreshState.IDLE : ModelRefreshState.READY;
+        if (modelPanel != null) {
+            modelPanel.setModels(apiKeyProviderId(), AiModelInfo.isAggregator(apiKeyBaseUrl()),
+                    modelEntries);
+        }
+        Log.info("[Guide] MODELS_FROM_CACHE | COUNT=" + modelEntries.size()
+                + " | PANEL_SYNCED=" + (modelPanel != null));
+    }
+
+    /**
      * 后台重新拉一次模型清单，拿到后换掉表里的数据。
      *
-     * <p>为什么每次到达都要拉：玩家可能在第 2 步之后又换了 Key、切了提供商，
-     * 或者在开放平台那边刚放出新模型。只读缓存的话，这张表永远是「上一次验 Key
-     * 那一刻的样子」。请求本身与第 2 步验 Key 用的是同一个地址，
-     * 成功时同样覆盖 {@code ai_models.json}。
+     * <p>这条路只在<b>没有可用缓存</b>时走（见 {@link #loadModelEntriesFromCache()}）：
+     * 玩家跳过了第 2 步、或者 Key 从没验通过过。
      *
      * <p>失败时保留磁盘上那份旧清单，不清空表格：网络抖一下不该让玩家重新选一遍模型。
      */
@@ -1897,14 +2019,26 @@ public class GuideScreen extends Screen {
             modelRefreshState = ModelRefreshState.SKIPPED;
             return;
         }
+        final int generation = ++modelRefreshGeneration;
         modelRefreshState = ModelRefreshState.LOADING;
         ApiKeyValidator.refreshModelsAsync(baseUrl, key, apiKeyProviderId(),
                 ApiKeyValidator.isGemini(pickedProvider),
-                body -> onModelsRefreshed(body));
+                body -> onModelsRefreshed(generation, body));
     }
 
+    /**
+     * 第 3 步发起的模型刷新的代号。
+     * <p>到达这一步时缓存命中，代号要 +1 让在途的旧请求作废，
+     * 否则它晚一步回来会把刚铺好的缓存表盖掉。
+     */
+    private static int modelRefreshGeneration;
+
     /** 刷新请求回来了（在主线程）。 */
-    private void onModelsRefreshed(String body) {
+    private void onModelsRefreshed(int generation, String body) {
+        if (generation != modelRefreshGeneration) {
+            Log.info("[Guide] MODELS_REFRESH_STALE | DROPPED=1");
+            return;
+        }
         List<ModelCatalog.Entry> fresh = body == null ? List.of() : ModelCatalog.parse(body);
         if (fresh.isEmpty()) {
             // 表单把空列表当成「解析失败」：保留旧数据，只在界面上提示一下
@@ -1931,6 +2065,9 @@ public class GuideScreen extends Screen {
     private ModelTablePanel modelPanel() {
         if (modelPanel == null) {
             modelPanel = new ModelTablePanel(Minecraft.getInstance());
+            // 自定义输入框不在 renderables 里，屏幕的键盘派发会找不到它；
+            // 让它把聚焦状态报过来，屏幕据此调自己的 setFocused
+            modelPanel.setFocusSink(this::setFocused);
             boolean aggregator = AiModelInfo.isAggregator(apiKeyBaseUrl());
             modelPanel.setModels(apiKeyProviderId(), aggregator,
                     modelEntries == null ? List.of() : modelEntries);
@@ -1960,24 +2097,52 @@ public class GuideScreen extends Screen {
 
     /** 表格顶端：搜索框那一行下面。 */
     private int modelTableTop() {
+        // 基础模式没有搜索框那一行，内容直接顶到标题下面
+        if (modelPanel().isBasicMode()) {
+            return modelSearchY();
+        }
         return modelSearchY() + ModelTablePanel.searchRowHeight();
     }
 
     /**
-     * 表格底端：一直铺到「继续」按钮上方，只给按钮本身留一点缝。
+     * 表格下方两行注解可以用的宽度。
+     * <p>与表格同宽：注解的换行按这个宽度算，换出来几行就占几行高度。
+     */
+    private int modelNotesWidth() {
+        return this.width - PICKER_SIDE_MARGIN * 2;
+    }
+
+    /**
+     * 表格底端：铺到「继续」按钮上方，<b>并把外侧那两行注解的高度让出来</b>。
      *
-     * <p>两行注解<b>不再</b>预留空间：它们挪到了表格内部的左下角
-     * （见 {@code ModelTablePanel}），本来就在表格里，不需要额外的外部高度。
-     * 之前把它们算在外面，等于白白让掉 {@code 2×行高 + 8} 的空间——
-     * 在 1080P ×4 缩放下 GUI 只有 480×270，那点空间正好是一整行模型，
-     * 表现就是「只能显示三行多」。
+     * <p>注解挪到了表格外面，高度不再固定：宽度不够时它会自动换行，
+     * 注2 一行可能变成两三行。所以这里先按「最少高度」估，再用估出来的底端
+     * 反算实际宽度，直到两者稳定——宽度是常数不参与迭代，
+     * 一两轮就收敛，不会来回抖。
+     *
+     * <p>表格矮到连一行模型都放不下时（极端小窗口），不再为注解让位：
+     * 注解可以看不到，可点选的行不能没有。
      */
     private int modelTableBottom() {
+        if (!modelNotesFit()) return modelTableLimit();
+        return modelTableLimit() - ModelTablePanel.notesHeight(this.font, modelNotesWidth());
+    }
+
+    /** 表格底端的硬上限：再往下就压到「继续」按钮了。 */
+    private int modelTableLimit() {
         return this.height - BUTTON_BOTTOM_MARGIN - NOTE_BUTTON_GAP;
     }
 
+    /** 这次的窗口高度够不够在表格外面再放注解。 */
+    private boolean modelNotesFit() {
+        int room = modelTableLimit() - modelTableTop();
+        int need = ModelTablePanel.notesHeight(this.font, modelNotesWidth())
+                + ModelTablePanel.rowHeight() * ModelTablePanel.MIN_BODY_ROWS;
+        return room >= need;
+    }
+
     /** 表格底边与「继续」按钮之间的间隙。 */
-    private static final int NOTE_BUTTON_GAP = 8;
+    private static final int NOTE_BUTTON_GAP = 6;
 
     /**
      * 第 3 步的绘制。
@@ -1990,13 +2155,52 @@ public class GuideScreen extends Screen {
                 centerX, providerQuestionY(), COLOR_BODY);
 
         ModelTablePanel panel = modelPanel();
-        panel.layout(modelTableLeft(), modelTableRight(), modelTableTop(), modelTableBottom());
-        panel.render(graphics, mouseX, mouseY);
+        panel.layout(modelTableLeft(), modelTableRight(), modelTableTop(), modelTableBottom(),
+                modelNotesFit() ? modelNotesWidth() : 0);
 
-        if (panel.isEmpty()) {
-            drawModelEmptyNotice(graphics, centerX);
+        // 缓存里空着（跳过了第 2 步之类）：这种时候才真的去拉一次
+        maybeFetchModels();
+
+        // 没有清单：不画搜索框与表格，只在标题下给一行说明 + 一个自定义输入框。
+        // 但基础模式有预设可用，不适用这一套——那种情况走下面的正常渲染。
+        if (panel.isEmpty() && !panel.isBasicMode()) {
+            panel.setHintAnchorY(providerQuestionY() + this.font.lineHeight + 10);
+            graphics.drawCenteredString(this.font,
+                    Component.literal(MODEL_LIST_MISSING),
+                    centerX, panel.noModelsHintY(), COLOR_CHECK_WARN);
+            panel.render(graphics, mouseX, mouseY);
+            // 「数据为空」时刷新中的提示仍然有用（是在等它回来，还不算失败）
+            drawModelNoListStatus(graphics, centerX);
+            return;
         }
-        drawModelRefreshStatus(graphics, centerX);
+
+        panel.render(graphics, mouseX, mouseY);
+        // 基础模式那两行不依赖 /models 清单，所以不在上面的 isEmpty 分支里返回：
+        // 没有清单也照样能选「快速 / 专家」
+        if (!panel.isEmpty()) {
+            drawModelRefreshStatus(graphics, centerX);
+        }
+    }
+
+    /** 拿不到清单时，在输入框下方说明「还在拉」还是「暂时没有」。 */
+    private void drawModelNoListStatus(GuiGraphics graphics, int centerX) {
+        String text;
+        int color;
+        switch (modelRefreshState) {
+            case LOADING -> {
+                text = "正在重新获取……";
+                color = COLOR_CHECK_PENDING;
+            }
+            case FAILED -> {
+                text = "请确认 API Key 正确、网络可用，或直接填写模型标识";
+                color = COLOR_NEUTRAL;
+            }
+            default -> {
+                return;
+            }
+        }
+        graphics.drawCenteredString(this.font, Component.literal(text),
+                centerX, modelPanel().noModelsStatusY(), color);
     }
 
     /**
@@ -2024,16 +2228,8 @@ public class GuideScreen extends Screen {
                 centerX, modelTableBottom() - this.font.lineHeight - 2, color);
     }
 
-    /** 清单为空时，在表格正中说明原因与出路。 */
-    private void drawModelEmptyNotice(GuiGraphics graphics, int centerX) {
-        int y = (modelTableTop() + modelTableBottom()) / 2 - this.font.lineHeight;
-        graphics.drawCenteredString(this.font,
-                Component.literal("没有取得模型清单"),
-                centerX, y, COLOR_CHECK_WARN);
-        graphics.drawCenteredString(this.font,
-                Component.literal("请返回上一步确认 API Key 已通过验证，或直接在「自定义」里填模型标识"),
-                centerX, y + this.font.lineHeight + 4, COLOR_NEUTRAL);
-    }
+    /** 拿不到模型清单时，标题下那行说明。 */
+    private static final String MODEL_LIST_MISSING = "未能成功获取模型列表，请在下方手动填写模型";
 
     /**
      * 第 3 步现在为什么不能继续；能继续时返回 {@code null}。
@@ -2044,6 +2240,9 @@ public class GuideScreen extends Screen {
         ModelTablePanel panel = modelPanel();
         String model = panel.effectiveModel();
         if (model == null || model.isBlank()) {
+            if (panel.isBasicMode()) {
+                return "请选择「快速」或「专家」，或打开右上角的「高级模式」自选模型";
+            }
             if (panel.isCustomReady()) return "正在读取自定义模型名，请稍候……";
             return "请先选择一个模型，或在「自定义」里填入模型标识";
         }
@@ -2062,56 +2261,148 @@ public class GuideScreen extends Screen {
             return false;
         }
         VerityConfigManager.ConfigData data = VerityConfigManager.loadVerityConfig();
-        if (model.equals(data.model)) return true;
+        boolean custom = shouldUseCustomModel();
+        if (model.equals(data.model) && custom == data.useCustomModel) return true;
         data.model = model;
+        data.useCustomModel = custom;
         VerityConfigManager.saveAll(data, data.provider);
         Log.info("[Guide] MODEL_COMMITTED | aiModel=" + model
+                + " | useCustomAiModel=" + custom
                 + " | aiProvider=" + data.provider);
         return true;
     }
 
     /**
-     * 第 3 步的每帧推进：识别自定义输入框是否还在打字，以及要不要把进度从 +1 升到 +2。
-     * <p>需求原文：「选中模型后 +2；选自定义 +1；1 秒内没有再打字就 +2，打字时保持 +1」。
+     * 这次选的模型要不要把 {@code useCustomAiModel} 置 true。
+     *
+     * <p>Verity 的取值逻辑是
+     * <pre>
+     *   resolve(provider, preset, useCustomModel, customModel)
+     *     → provider == OLLAMA || useCustomModel ? customModel : preset.getModel(provider)
+     * </pre>
+     * 只有 true 才会用我们写的 {@code aiModel}，否则一律退回
+     * Verity 自带的预设表。所以规则是：
+     *
+     * <ul>
+     *   <li><b>DeepSeek / 智谱：恒为 true</b>。这两家 Verity 的预设表里根本没有
+     *       （它们都走 OPENAI，预设表给的是 gpt-5.4-*），必须靠自定义模型才有意义。
+     *       基础模式给它们选的那两档也是我们自己定的，同样得走自定义这条路；</li>
+     *   <li><b>其余提供商的高级模式：true</b>（玩家在表里挑了具体模型）；</li>
+     *   <li><b>其余提供商的基础模式：false</b>（用的是 Verity 自己那套预设）。</li>
+     * </ul>
+     */
+    private boolean shouldUseCustomModel() {
+        if (isDeepSeekOrZhipu()) return true;
+        return !modelPanel().isBasicMode();
+    }
+
+    /** 第 1 步选的是不是 DeepSeek 或智谱。 */
+    private boolean isDeepSeekOrZhipu() {
+        return "DeepSeek".equals(pickedProvider) || "智谱".equals(pickedProvider);
+    }
+
+    /**
+     * 第 3 步的每帧推进：同步主按钮的禁用原因，并<b>在玩家做出选择后立刻写配置</b>。
+     *
+     * <p>为什么不等「继续」：选模型是这一步唯一要做的事，做完就该落地。
+     * 玩家选完就把窗口关了（或直接按 Esc 退出引导）也应该是配好的，
+     * 而不是「看起来选了，其实没写进去」。
+     *
+     * <p>「继续」里的 {@link #commitModel()} 仍然保留，作为兜底：
+     * 一帧都没跑过就点继续（极端情况），或者写盘在后台还没落完时，
+     * 那一次会再确认一遍——它是幂等的，值相同就直接返回，不会多写。
      */
     private void tickModelStep() {
-        ModelTablePanel panel = modelPanel();
-        String text = panel.effectiveModel();
-
-        // 内容变了就是玩家又敲了一下：重新计时，并把进度压回 +1
-        if (!java.util.Objects.equals(customPrevText, text)) {
-            customPrevText = text;
-            customLastTypedAt = System.currentTimeMillis();
-            modelStepTouched = true;
-            if (panel.isCustomReady()) customSettled = false;
-            else customSettled = false;
-        } else if (!customSettled && panel.isCustomReady()
-                && System.currentTimeMillis() - customLastTypedAt >= CUSTOM_SETTLE_MS) {
-            // 停手满 1 秒：算「填完了」，进度升到 +2
-            customSettled = true;
-        } else if (!panel.isCustomReady()) {
-            customSettled = false;
-        }
-
         if (mainButton != null) {
             mainButton.setBlockedReason(modelBlockReason());
         }
+        applyModelIfChanged();
     }
 
-    /** 第 3 步当前该显示的份数（0..{@link #SUB_STEPS}）。 */
+    /**
+     * 玩家当前的选择与配置里记的不一致时，立刻写进配置。
+     *
+     * <p>分两种情形：
+     * <ul>
+     *   <li><b>点选类</b>（基础模式点预设、高级模式点整行）：一下就能定下来，立即写；</li>
+     *   <li><b>打字</b>（自定义输入框）：每敲一个字都写盘太浪费，停手
+     *       {@link #MODEL_APPLY_DEBOUNCE_MS} 毫秒后再写。</li>
+     * </ul>
+     * <p>用「上一次已经写过的值」做比较，而不是每帧都读盘。
+     */
+    private void applyModelIfChanged() {
+        String model = modelPanel().effectiveModel();
+        if (model == null || model.isBlank()) {
+            // 还没选：清掉待写状态，等玩家选了再说
+            appliedModel = null;
+            pendingModel = null;
+            return;
+        }
+        boolean custom = shouldUseCustomModel();
+
+        // 已经是这个值了，不用再写
+        if (model.equals(appliedModel) && custom == appliedCustomModel) {
+            pendingModel = null;
+            return;
+        }
+
+        // 只有「高级模式里自己敲模型名」才需要防抖。
+        // DeepSeek/智谱的基础模式恒为 custom=true，但那两行是点选、不是打字，
+        // 所以这里看的是「玩家是不是真的在输入框里敲字」，不能直接用 custom。
+        boolean typing = modelPanel().isCustomReady() && !modelPanel().isBasicMode();
+        if (typing) {
+            long now = System.currentTimeMillis();
+            // 值又变了：重新计时
+            if (!model.equals(pendingModel) || custom != pendingCustomModel) {
+                pendingModel = model;
+                pendingCustomModel = custom;
+                modelEditAtMs = now;
+                return;
+            }
+            // 同一个值但还没停手够久：再等等
+            if (now - modelEditAtMs < MODEL_APPLY_DEBOUNCE_MS) return;
+        }
+
+        // 点选类，或者打字已经停手：写
+        if (commitModel()) {
+            appliedModel = model;
+            appliedCustomModel = custom;
+            pendingModel = null;
+            Log.info("[Guide] MODEL_APPLIED_EARLY | aiModel=" + model
+                    + " | useCustomAiModel=" + custom
+                    + " | TYPING=" + typing);
+        }
+    }
+
+    /** 自定义输入框的写盘防抖窗口。 */
+    private static final long MODEL_APPLY_DEBOUNCE_MS = 800L;
+
+    /**
+     * 第 3 步当前该显示的份数（0..{@link #SUB_STEPS}）。
+     *
+     * <ul>
+     *   <li>基础模式：选了一个预设（快速/专家）→ 2，没选 → 0；</li>
+     *   <li>高级模式：选了表里某个模型 → 2；选「自定义」有内容 → 2、空着 → 1；
+     *       什么都没选 → 0。</li>
+     * </ul>
+     *
+     * <p>「自定义」以前按「停手满 1 秒」才升到 2，于是玩家填完字、立刻按「继续」时
+     * 进度条还停在 1，看起来像是没生效。现在只要内容不为空就是 2。
+     */
     private int modelStepSubSteps() {
         ModelTablePanel panel = modelPanel();
-        // 没动过手（直接翻进来的）：沿用自动进来的 +1，等玩家真的选了才 +2
-        if (!modelStepTouched) {
-            return panel.effectiveModel() == null ? 0 : 1;
+        // 基础模式：只要选了一个预设（快速/专家）就是 +2——预设本身就是完整的选择，
+        // 没有「填了一半」的中间态
+        if (panel.isBasicMode()) {
+            return panel.selectedPreset() != null ? 2 : 0;
         }
         // 选了表里某一行：直接 +2
         if (panel.selectedModel() != null) {
             return 2;
         }
-        // 自定义：打字期间保持 +1，停手满 1 秒升到 +2
-        if (panel.isCustomReady()) {
-            return customSettled ? 2 : 1;
+        // 选了「自定义」：有内容 +2，空着 +1
+        if (panel.isCustomSelected()) {
+            return panel.isCustomReady() ? 2 : 1;
         }
         return 0;
     }
@@ -2901,11 +3192,12 @@ public class GuideScreen extends Screen {
 
     /**
      * 第 {@code index} 个步骤（0 起算）在进度条上的标签文字。
-     * <p>第 1 步已经有真实内容，用它的主题名；其余步骤还是占位，继续显示「第 x 步」。
+     * <p>前三步都有真实内容，用各自的主题名；后面的步骤还是占位，继续显示「第 x 步」。
      */
     private static String tickLabel(int index) {
         if (index + 1 == STEP_PROVIDER) return "选择提供商";
         if (index + 1 == STEP_API_KEY) return "填入 API Key";
+        if (index + 1 == STEP_MODEL) return "选择模型";
         return "第" + (index + 1) + "步";
     }
 
@@ -3113,6 +3405,11 @@ public class GuideScreen extends Screen {
         if (position == Position.STEP && step == STEP_PROVIDER) {
             renderProviderOverlay(graphics);
         }
+        // 「高级模式」的文字在控件之后补画，理由见 AdvancedCheckbox 的类注释
+        if (position == Position.STEP && step == STEP_MODEL && advancedCheckbox != null) {
+            advancedCheckbox.draw(graphics, mouseX, mouseY);
+            advancedCheckbox.drawLabel(this.font, graphics);
+        }
     }
 
     /**
@@ -3265,11 +3562,27 @@ public class GuideScreen extends Screen {
 
             // 第 3 步的表格、表头排序、自定义输入框都是自绘的
             if (position == Position.STEP && step == STEP_MODEL) {
+                // 「高级模式」勾选框排在最前：它在表格外侧，不与表格区域重叠，
+                // 但先判可以让它不受表格其它命中逻辑的影响
+                if (advancedCheckbox != null
+                        && advancedCheckbox.mouseClicked(mouseX, mouseY, button)) {
+                    return true;
+                }
                 ModelTablePanel panel = modelPanel();
                 if (panel.mouseClicked(mouseX, mouseY, button)) {
                     // 表格把点击吃掉了：把焦点从搜索框上收回来，
-                    // 否则玩家点完行再按 Esc 会被当成「清空搜索」
-                    if (!panel.isCustomFocused()) this.setFocused(null);
+                    // 否则玩家点完行再按 Esc 会被当成「清空搜索」。
+                    //
+                    // 但焦点刚落到自定义输入框上的那一下不能收回：
+                    // 点了「自定义」那一行的左列（或右侧空白）时，
+                    // 表格内部已经把焦点交给输入框，而 isCustomBoxHit 只认
+                    // 输入框本身的矩形、不认这一行的其它位置。只看 hit 的话，
+                    // 这里会紧接着把刚给的焦点摘掉——表现就是「点了自定义、
+                    // 光标也在，但打字没反应」。
+                    // 所以判据是「点完之后焦点还在不在自定义输入框上」。
+                    if (!panel.isCustomFocused()) {
+                        this.setFocused(null);
+                    }
                     return true;
                 }
             }
@@ -3443,6 +3756,90 @@ public class GuideScreen extends Screen {
                 sb.append(keep ? visible.charAt(i) : '*');
             }
             return sb.toString();
+        }
+    }
+
+    /**
+     * 「高级模式」勾选框：一个方块 + 一行字，整体可点。
+     *
+     * <p>不用原版 {@code Checkbox}：那个控件自带一整行文字与背景，
+     * 摆在标题那一行的右边会把标题挤歪。这里完全自绘。
+     *
+     * <p><b>也不继承 {@code AbstractWidget}</b>：这个模组里其余自绘控件
+     * （例如第 3 步的表格、第 1 步的列表）都是这个路子——由屏幕在
+     * {@code mouseClicked} 里先判命中、再把绘制写在 {@code render} 里。
+     * 少一层父类就少一批要对的签名，也不会因为父类的
+     * {@code isHovered}/{@code active} 语义与这里不一致而出现「点了没反应」。
+     *
+     * <p><b>不在控件内部调 {@code drawString}</b>：1.20.1 的
+     * {@code GuiGraphics.drawString} 末尾会 {@code flushIfUnmanaged()}，
+     * 在别处排队的填充会被提前提交，颜色与图层都可能错位。
+     * 所以方块用 {@code fill} 画，字由 {@link #drawAdvancedModeLabel} 单独补。
+     */
+    private static final class AdvancedCheckbox {
+
+        /** 方块边长。 */
+        private static final int BOX = 11;
+        /** 方块与文字之间的间隙。 */
+        private static final int LABEL_GAP = 4;
+        /** 整个可点区域的宽度。 */
+        static final int TOTAL_WIDTH = 72;
+
+        private final int x;
+        private final int y;
+        private final java.util.function.BooleanSupplier getter;
+        private final java.util.function.Consumer<Boolean> setter;
+
+        AdvancedCheckbox(int x, int y, java.util.function.BooleanSupplier getter,
+                         java.util.function.Consumer<Boolean> setter) {
+            this.x = x;
+            this.y = y;
+            this.getter = getter;
+            this.setter = setter;
+        }
+
+        /** 画方框与勾。 */
+        void draw(GuiGraphics graphics, int mouseX, int mouseY) {
+            boolean on = getter.getAsBoolean();
+            boolean hovered = mouseX >= x && mouseX < x + TOTAL_WIDTH
+                    && mouseY >= y && mouseY < y + BOX;
+
+            int boxColor = hovered ? 0xFFFFFFFF : 0xFFAAAAAA;
+            graphics.fill(x, y, x + BOX, y + BOX, 0xFF1E1E1E);
+            // 描边
+            graphics.fill(x, y, x + BOX, y + 1, boxColor);
+            graphics.fill(x, y + BOX - 1, x + BOX, y + BOX, boxColor);
+            graphics.fill(x, y, x + 1, y + BOX, boxColor);
+            graphics.fill(x + BOX - 1, y, x + BOX, y + BOX, boxColor);
+
+            if (on) {
+                // 勾：两条斜线，用 fill 拼，不依赖字体里有没有 ✓
+                for (int i = 0; i < 3; i++) {
+                    graphics.fill(x + 3 + i, y + 5 + i, x + 4 + i, y + 6 + i,
+                            GuideScreen.COLOR_CHECK_OK);
+                }
+                for (int i = 0; i < 5; i++) {
+                    graphics.fill(x + 5 + i, y + 7 - i, x + 6 + i, y + 8 - i,
+                            GuideScreen.COLOR_CHECK_OK);
+                }
+            }
+        }
+
+        /** 文字单独补画（理由见类注释）。 */
+        void drawLabel(net.minecraft.client.gui.Font font, GuiGraphics graphics) {
+            boolean on = getter.getAsBoolean();
+            graphics.drawString(font, "高级模式",
+                    x + BOX + LABEL_GAP, y + (BOX - font.lineHeight) / 2 + 1,
+                    on ? GuideScreen.COLOR_CHECK_OK : GuideScreen.COLOR_NEUTRAL, false);
+        }
+
+        /** 点击是否落在勾选框上；是的话切换并返回 {@code true}。 */
+        boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button != 0) return false;
+            if (mouseX < x || mouseX >= x + TOTAL_WIDTH) return false;
+            if (mouseY < y || mouseY >= y + BOX) return false;
+            setter.accept(!getter.getAsBoolean());
+            return true;
         }
     }
 
