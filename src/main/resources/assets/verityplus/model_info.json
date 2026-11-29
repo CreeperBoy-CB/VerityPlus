@@ -24,6 +24,13 @@
       "source": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"
     },
 
+    "智谱/glm-5.4": {
+      "common": "GLM 5.4",
+      "tool": true,
+      "thinking": true,
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "需订阅 Coding Plan 抢先体验，公开价目表未给出价格"
+    },
     "智谱/glm-5.3-flash": {
       "common": "GLM 5.3 Flash",
       "tool": true,
@@ -76,19 +83,140 @@
     "智谱/glm-4.7": {
       "common": "GLM 4.7",
       "tool": true,
-      "thinking": true
+      "thinking": true,
+      "price": {"input": 2, "output": 8, "cache": 0.4},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "分三档：输入[0,32K)且输出[0,0.2K) 为 2/8/0.4；输出≥0.2K 为 3/14/0.6；输入[32K,200K) 为 4/16/0.8。此处取起步档。"
     },
     "智谱/glm-4.7-flash": {
       "common": "GLM 4.7 Flash",
       "tool": true,
       "thinking": true,
-      "price": {"input": 0, "output": 0, "cache": 0}
+      "price": {"input": 0, "output": 0, "cache": 0},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "免费"
     },
     "智谱/glm-4.7-flashx": {
       "common": "GLM 4.7 FlashX",
       "tool": true,
       "thinking": true,
-      "price": {"input": 0.5, "output": 3, "cache": 0.1}
+      "price": {"input": 0.5, "output": 3, "cache": 0.1},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing"
+    },
+    "智谱/glm-5.3-flashx-legal": {
+      "common": "GLM 5.3 FlashX Legal",
+      "tool": true,
+      "thinking": true,
+      "price": {"input": 2, "output": 7, "cache": 0.57},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing"
+    },
+    "智谱/glm-4.5-air": {
+      "common": "GLM 4.5 Air",
+      "tool": true,
+      "thinking": true,
+      "price": {"input": 0.8, "output": 2, "cache": 0.16},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "分三档：输出[0,0.2K) 为 0.8/2/0.16；输出≥0.2K 为 0.8/6/0.16；输入[32K,128K) 为 1.2/8/0.24。此处取起步档。"
+    },
+    "智谱/glm-4-plus": {
+      "common": "GLM 4 Plus",
+      "tool": true,
+      "thinking": false,
+      "price": {"input": 5, "output": 5, "cache": 2.5},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing"
+    },
+    "智谱/glm-4-air-250414": {
+      "common": "GLM 4 Air (250414)",
+      "tool": true,
+      "thinking": false,
+      "price": {"input": 0.5, "output": 0.5, "cache": 0.25},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing"
+    },
+    "智谱/glm-4-airx": {
+      "common": "GLM 4 AirX",
+      "tool": true,
+      "thinking": false,
+      "price": {"input": 10, "output": 10},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "不支持缓存命中计费"
+    },
+    "智谱/glm-4-long": {
+      "common": "GLM 4 Long",
+      "tool": true,
+      "thinking": false,
+      "price": {"input": 1, "output": 1, "cache": 0.5},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing"
+    },
+    "智谱/glm-4-assistant": {
+      "common": "GLM 4 Assistant",
+      "tool": true,
+      "thinking": false,
+      "price": {"input": 5, "output": 5},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "不支持缓存命中计费"
+    },
+    "智谱/glm-z1-air": {
+      "common": "GLM Z1 Air",
+      "tool": true,
+      "thinking": true,
+      "price": {"input": 0.5, "output": 0.5},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "不支持缓存命中计费"
+    },
+    "智谱/glm-z1-airx": {
+      "common": "GLM Z1 AirX",
+      "tool": true,
+      "thinking": true,
+      "price": {"input": 5, "output": 5},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "不支持缓存命中计费"
+    },
+    "智谱/glm-z1-flashx": {
+      "common": "GLM Z1 FlashX",
+      "tool": true,
+      "thinking": true,
+      "price": {"input": 0.1, "output": 0.1},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "不支持缓存命中计费"
+    },
+    "智谱/glm-4-flashx-250414": {
+      "common": "GLM 4 FlashX (250414)",
+      "tool": true,
+      "thinking": false,
+      "price": {"input": 0.1, "output": 0.1, "cache": 0.05},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing"
+    },
+    "智谱/glm-4-flashx": {
+      "common": "GLM 4 FlashX",
+      "tool": true,
+      "thinking": false,
+      "price": {"input": 0.1, "output": 0.1, "cache": 0.05},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "价目表按带日期的 250414 版列出，此处沿用同一档"
+    },
+    "智谱/glm-4-flash": {
+      "common": "GLM 4 Flash",
+      "tool": true,
+      "thinking": false,
+      "price": {"input": 0, "output": 0},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "免费；价目表按带日期的 250414 版列出，此处沿用同一档"
+    },
+    "智谱/glm-4-flash-250414": {
+      "common": "GLM 4 Flash (250414)",
+      "tool": true,
+      "thinking": false,
+      "price": {"input": 0, "output": 0},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "免费；不支持缓存命中计费"
+    },
+    "智谱/glm-z1-flash": {
+      "common": "GLM Z1 Flash",
+      "tool": true,
+      "thinking": true,
+      "price": {"input": 0, "output": 0},
+      "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "note": "免费；不支持缓存命中计费"
     },
 
     "GROQ/openai/gpt-oss-120b": {

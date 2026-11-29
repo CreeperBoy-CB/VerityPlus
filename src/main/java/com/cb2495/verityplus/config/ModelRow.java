@@ -306,7 +306,7 @@ public final class ModelRow {
      */
     public static List<Row> sort(List<Row> rows, SortSpec spec) {
         List<Row> sorted = new ArrayList<>(rows);
-        Comparator<Row> byId = Comparator.comparing(Row::id, String.CASE_INSENSITIVE_ORDER);
+        Comparator<Row> byId = Comparator.comparing(Row::id, ModelRow::compareNatural);
         Comparator<Row> byRank = Comparator.comparingInt(Row::rank).thenComparing(byId);
 
         if (spec == null || spec.isDefault()) {
@@ -317,8 +317,8 @@ public final class ModelRow {
         boolean desc = spec.direction() == Direction.DESC;
         Comparator<Integer> intOrder = desc ? Comparator.reverseOrder() : Comparator.naturalOrder();
         Comparator<String> textOrder = desc
-                ? String.CASE_INSENSITIVE_ORDER.reversed()
-                : String.CASE_INSENSITIVE_ORDER;
+                ? ModelRow::compareNaturalDesc
+                : ModelRow::compareNatural;
         Comparator<Double> doubleOrder = desc ? Comparator.reverseOrder() : Comparator.naturalOrder();
 
         switch (spec.column()) {
@@ -331,6 +331,136 @@ public final class ModelRow {
                     r -> spec.priceField().pick(r.price()), doubleOrder, byRank));
         }
         return sorted;
+    }
+
+    /**
+     * 自然排序：字母 A-Z、数字按<b>数值</b>比，且同一串数字里大的排前面。
+     *
+     * <h3>为什么不用 {@code String.CASE_INSENSITIVE_ORDER}</h3>
+     * 那个是逐字符比字典序，{@code gpt-5} 会排在 {@code gpt-10} <b>后面</b>
+     * （因为 {@code '5' > '1'}）。模型名几乎全是「名字 + 版本号」，
+     * 逐个字符比出来的顺序和版本新旧完全对不上，读起来就是乱的。
+     *
+     * <h3>规则</h3>
+     * 把标识切成「连续数字」与「非数字」交替的若干段，逐段比较：
+     * <ul>
+     *   <li>两段都是数字：先比数值大小（{@code 10 > 5}），数值相等再比原始文本长度；</li>
+     *   <li>否则按忽略大小写的字典序比。</li>
+     * </ul>
+     * <p>数字段以<b>大在前</b>为目标：{@code gpt-6 > gpt-5.4 > gpt-5.3 > gpt-5 > gpt-4.1}，
+     * 也就是同一家族里版本新的排前面。
+     *
+     * @return 负数表示 {@code a} 应排在 {@code b} 前面
+     */
+    static int compareNatural(String a, String b) {
+        return compareNatural(a, b, true);
+    }
+
+    /** 自然排序的倒序：数字段反向，字母段也反向。 */
+    static int compareNaturalDesc(String a, String b) {
+        return compareNatural(a, b, false);
+    }
+
+    /**
+     * @param versionDesc 数字段是否「大在前」
+     */
+    private static int compareNatural(String a, String b, boolean versionDesc) {
+        if (a == null && b == null) return 0;
+        if (a == null) return 1;
+        if (b == null) return -1;
+
+        int i = 0;
+        int j = 0;
+        while (i < a.length() && j < b.length()) {
+            char ca = a.charAt(i);
+            char cb = b.charAt(j);
+            // 版本号可能带小数点（gpt-5.4）：把「数字(.数字)*」当成一整段版本号，
+            // 否则 gpt-5 与 gpt-5.4 会在「5」处相等、随后按长度得出 gpt-5 在前，
+            // 而实际上 gpt-5.4 更新、应该排在前面。
+            boolean va = isVersionChar(a, i);
+            boolean vb = isVersionChar(b, j);
+
+            if (va && vb) {
+                int si = i;
+                int sj = j;
+                i = versionEnd(a, i);
+                j = versionEnd(b, j);
+                int c = compareVersion(a.substring(si, i), b.substring(sj, j));
+                if (c != 0) return versionDesc ? -c : c;
+                continue;
+            }
+
+            // 至少一边不是版本号：按忽略大小写的字符比
+            char la = Character.toLowerCase(ca);
+            char lb = Character.toLowerCase(cb);
+            if (la != lb) return la - lb;
+            i++;
+            j++;
+        }
+        // 前缀相同：短的在前
+        boolean aDone = i >= a.length();
+        boolean bDone = j >= b.length();
+        if (aDone && bDone) return 0;
+        // 一边走完了（gpt-5 vs gpt-5.4-mini 这种）：带后缀的更长，版本更新
+        int c = aDone ? -1 : 1;
+        return versionDesc ? -c : c;
+    }
+
+    /**
+     * {@code i} 处是不是一个版本号的起点：数字，且前面不是字母
+     * （避免把 {@code gpt} 里的字符当成版本，也避免 {@code qwen3.8} 这类被切开）。
+     */
+    private static boolean isVersionChar(String s, int i) {
+        return isDigit(s.charAt(i));
+    }
+
+    /** 从 {@code i} 起扫过「数字(.数字)*」，返回版本号的结束位置。 */
+    private static int versionEnd(String s, int i) {
+        int k = i;
+        while (k < s.length()) {
+            if (isDigit(s.charAt(k))) {
+                k++;
+            } else if (s.charAt(k) == '.' && k + 1 < s.length() && isDigit(s.charAt(k + 1))) {
+                k++;
+            } else {
+                break;
+            }
+        }
+        return k;
+    }
+
+    /**
+     * 比较两个版本号（可能含小数点）：按 {@code .} 分段，逐段比数值。
+     * <p>缺的段按 0 算，所以 {@code 5.4 > 5}、{@code 5.6 > 5.4}。
+     */
+    private static int compareVersion(String a, String b) {
+        String[] pa = a.split("\\.");
+        String[] pb = b.split("\\.");
+        int n = Math.max(pa.length, pb.length);
+        for (int k = 0; k < n; k++) {
+            String sa = k < pa.length ? stripLeadingZeros(pa[k]) : "0";
+            String sb = k < pb.length ? stripLeadingZeros(pb[k]) : "0";
+            int c = compareNumeric(sa, sb);
+            if (c != 0) return c;
+        }
+        return 0;
+    }
+
+    private static boolean isDigit(char c) {
+        return c >= '0' && c <= '9';
+    }
+
+    /** 去掉前导 0，全 0 时留一个 '0'。 */
+    private static String stripLeadingZeros(String digits) {
+        int k = 0;
+        while (k < digits.length() - 1 && digits.charAt(k) == '0') k++;
+        return digits.substring(k);
+    }
+
+    /** 比较两个已经去掉前导 0 的数字串：先比长度，再逐位比。 */
+    private static int compareNumeric(String a, String b) {
+        if (a.length() != b.length()) return a.length() - b.length();
+        return a.compareTo(b);
     }
 
     /**

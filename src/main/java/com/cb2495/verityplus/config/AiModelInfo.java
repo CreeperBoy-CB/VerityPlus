@@ -84,8 +84,26 @@ public final class AiModelInfo {
             return input == null && output == null && cache == null;
         }
 
-        /** 按 {@code 输入/输出/缓存} 拼成一行；缺的写「?」。 */
+        /**
+         * 是不是免费（输入与输出都为 0）。
+         * <p>只判输入与输出：缓存价可能单独缺失或为 0，
+         * 玩家真正关心的是「用这个模型要不要花钱」。
+         */
+        public boolean isFree() {
+            return isZero(input) && isZero(output);
+        }
+
+        private static boolean isZero(Double v) {
+            return v != null && v == 0.0d;
+        }
+
+        /**
+         * 按 {@code 输入/输出/缓存} 拼成一行；缺的写「?」。
+         * <p>免费模型直接写「免费」而不是 {@code 0/0/0}：
+         * 后者读起来像「价格未知的占位」，白白让人犹豫一下。
+         */
         public String compact() {
+            if (isFree()) return "免费";
             return value(input) + "/" + value(output) + "/" + value(cache);
         }
 
@@ -397,10 +415,24 @@ public final class AiModelInfo {
         if (provider != null && !provider.isBlank()) {
             Model exact = models.get(provider + "/" + key);
             if (exact != null) return exact;
-            Model byLower = models.get(provider.toLowerCase(Locale.ROOT) + "/" + key);
-            if (byLower != null) return byLower;
-            Model byUpper = models.get(provider.toUpperCase(Locale.ROOT) + "/" + key);
-            if (byUpper != null) return byUpper;
+
+            // 键前缀大小写不敏感地找一遍。
+            //
+            // 不能只试「全大写 / 全小写」两种：信息表里写的是人类可读的
+            // OpenAI/、Gemini/、Mistral/、GROQ/，而 Verity 传来的 provider 是
+            // OPENAI、GEMINI 这种枚举名。OPENAI 的全大写是 OPENAI/、全小写是
+            // openai/，两种都对不上 OpenAI/——条目看起来就像「没收录」。
+            // 首字母大写的变体也只对 OPENAI 有效，对 GROQ（表里就是 GROQ/）反而多余，
+            // 所以干脆逐条忽略大小写比对前缀。
+            String wanted = provider + "/";
+            for (java.util.Map.Entry<String, Model> entry : models.entrySet()) {
+                String id = entry.getKey();
+                if (id.regionMatches(true, 0, wanted, 0, wanted.length())
+                        && id.length() > wanted.length()
+                        && id.substring(wanted.length()).equals(key)) {
+                    return entry.getValue();
+                }
+            }
         }
         return models.get(key);
     }
