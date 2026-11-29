@@ -81,6 +81,15 @@ public final class ConfigFileUtils {
     }
 
     /**
+     * 替换或添加字符串键值对（值加引号），缺失时插入到指定 TOML 段落内。
+     *
+     * @param section 目标段落头（含方括号，如 {@code [Proxy]}）；为 null 时追加到文件末尾
+     */
+    public static void replaceOrAddString(List<String> lines, String key, String value, String section) {
+        replaceOrAdd(lines, key, key + " = \"" + value + "\"", section);
+    }
+
+    /**
      * 替换或添加键值对。
      * <p>已有键就地替换；缺失时若指定了 {@code section}，则插入到该段落内，
      * 避免把属于某个段落的键追加到文件末尾而改变其归属。

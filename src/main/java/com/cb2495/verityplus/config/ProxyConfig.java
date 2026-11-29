@@ -8,7 +8,6 @@ import java.net.Proxy;
 import java.net.Socket;
 import java.net.URL;
 import java.net.URLConnection;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
@@ -63,6 +62,16 @@ public final class ProxyConfig {
     }
 
     /**
+     * 把配置里的字符串解析成协议。认不出的一律按 {@link Type#HTTP}——
+     * 玩家手写 {@code "socks"}、大小写写错都不该让整份设置失效。
+     */
+    public static Type parseType(String raw) {
+        if (raw == null) return Type.HTTP;
+        String value = raw.trim().toLowerCase(Locale.ROOT);
+        return value.startsWith("socks") ? Type.SOCKS5 : Type.HTTP;
+    }
+
+    /**
      * 一份代理设置。
      *
      * @param enabled 是否启用
@@ -75,6 +84,23 @@ public final class ProxyConfig {
         /** 默认：不启用。 */
         public static Settings disabled() {
             return new Settings(false, Type.HTTP, "127.0.0.1", 7890);
+        }
+
+        /**
+         * 用配置里读到的零散值拼一份设置，缺哪项就用默认值补哪项。
+         *
+         * <p>为什么不是「有一项缺就整份作废」：玩家手工编辑 TOML 时很可能只改了
+         * 端口、或者干脆把 {@code [Proxy]} 段删了一半。整份作废的话，
+         * 他会得到一个静默变回「不启用」的代理，却看不出是自己少写一行。
+         * 这里逐项兜底，读取方拿到的永远是完整可用的对象。
+         */
+        public static Settings merge(Boolean enabled, Type type, String host, Integer port) {
+            Settings base = disabled();
+            return new Settings(
+                    enabled != null && enabled,
+                    type != null ? type : base.type(),
+                    host != null ? host : base.host(),
+                    port != null ? port : base.port());
         }
 
         /** 这份设置能不能真正拿来建连接。 */
@@ -181,83 +207,76 @@ public final class ProxyConfig {
 
     // ---------- 持久化 ----------
     //
-    // 存在 .cache/verity_plus/ 下，与 game_state 同一层：
-    // 它是调试/测试用的设置，不属于玩家的 AI 配置，不该混进 config/ 里。
-    // 每次改动立即落盘，避免玩家配好之后重启又得重填一遍。
+    // 存在 config/verityplus-common.toml 的 [Proxy] 段里，由 ModConfig 统一读写。
+    // 以前存在 .cache/verity_plus/proxy：那是本模组的隐藏缓存目录，
+    // 玩家想看一眼或手工改一下都找不到，删掉整个 .cache 还会静默丢设置。
+    // 设置本来就该是玩家的，放进 config/ 才符合直觉。
 
-    private static final String DIR = ".cache/verity_plus";
-    private static final String FILE_NAME = "proxy";
-
-    /** 从磁盘读一次。文件不存在或读不懂时保持默认（关闭）。 */
+    /** 从配置读一次。缺项按默认值处理（默认关闭）。 */
     public static void load() {
-        java.nio.file.Path file = file();
-        if (!java.nio.file.Files.isRegularFile(file)) return;
-        try {
-            Settings loaded = parse(java.nio.file.Files.readString(file, StandardCharsets.UTF_8));
-            if (loaded != null) current = loaded;
-            Log.info("[Proxy] LOADED | " + (current.enabled() ? current.describe() : "DISABLED"));
-        } catch (IOException e) {
-            Log.warn("[Proxy] LOAD_FAILED | FILE=" + file + " | ERROR=" + e);
+        Settings loaded = ModConfig.proxy();
+        if (loaded != null) current = loaded;
+        // 旧版本把代理存在自己的小文件里，搬一次过来，别让玩家的设置凭空消失
+        Settings legacy = readLegacyFile();
+        if (legacy != null && legacy.enabled()) {
+            current = legacy;
+            ModConfig.setProxy(legacy);
+            Log.info("[Proxy] MIGRATED_FROM_CACHE | " + legacy.describe());
         }
+        Log.info("[Proxy] LOADED | " + (current.enabled() ? current.describe() : "DISABLED"));
     }
 
-    /** 把当前设置写回磁盘（后台线程）。 */
-    public static void save() {
-        Settings snapshot = current;
-        com.cb2495.verityplus.util.ConfigIO.run(() -> write(snapshot));
-    }
-
-    private static void write(Settings settings) {
-        java.nio.file.Path file = file();
+    /**
+     * 读旧版 {@code .cache/verity_plus/proxy}（{@code key=value} 格式）。
+     * <p>只有在玩家<b>还没在 TOML 里配过代理</b>时才用来迁移：
+     * 否则他在新配置里改过之后，每次启动又会被旧文件覆盖回去。
+     *
+     * @return 旧文件存在且可读时返回其中的设置；否则返回 {@code null}
+     */
+    private static Settings readLegacyFile() {
+        // 新配置里已经有代理段：说明玩家已经在新位置配过了，旧文件不该再插手
+        if (ModConfig.proxy().enabled()) return null;
+        java.nio.file.Path file = net.minecraft.client.Minecraft.getInstance()
+                .gameDirectory.toPath().resolve(".cache/verity_plus/proxy");
+        if (!java.nio.file.Files.isRegularFile(file)) return null;
         try {
-            java.nio.file.Files.createDirectories(file.getParent());
-            String text = "# Verity Plus 引导流程的代理设置。删掉本文件即可恢复为「不使用代理」。\n"
-                    + "# 只影响本模组发出的检测请求，不影响 Verity 本体。\n"
-                    + "enabled=" + settings.enabled() + "\n"
-                    + "type=" + settings.type().name().toLowerCase(Locale.ROOT) + "\n"
-                    + "host=" + settings.host() + "\n"
-                    + "port=" + settings.port() + "\n";
-            ConfigFileUtils.writeLines(file, java.util.List.of(text.split("\\R")));
-        } catch (IOException e) {
-            Log.warn("[Proxy] SAVE_FAILED | FILE=" + file + " | ERROR=" + e);
-        }
-    }
-
-    private static java.nio.file.Path file() {
-        return net.minecraft.client.Minecraft.getInstance().gameDirectory.toPath()
-                .resolve(DIR).resolve(FILE_NAME);
-    }
-
-    /** 解析 {@code key=value} 格式；读不懂时返回 {@code null}。 */
-    static Settings parse(String text) {
-        Settings result = Settings.disabled();
-        for (String raw : text.split("\\R")) {
-            String line = raw.trim();
-            if (line.isEmpty() || line.charAt(0) == '#') continue;
-            int eq = line.indexOf('=');
-            if (eq <= 0) continue;
-            String key = line.substring(0, eq).trim();
-            String value = line.substring(eq + 1).trim();
-            switch (key) {
-                case "enabled" -> result = new Settings(
-                        Boolean.parseBoolean(value), result.type(), result.host(), result.port());
-                case "type" -> result = new Settings(result.enabled(),
-                        "socks5".equalsIgnoreCase(value) ? Type.SOCKS5 : Type.HTTP,
-                        result.host(), result.port());
-                case "host" -> result = new Settings(result.enabled(), result.type(),
-                        value, result.port());
-                case "port" -> {
-                    int port;
-                    try {
-                        port = Integer.parseInt(value);
-                    } catch (NumberFormatException e) {
-                        port = 0;
+            String text = java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.UTF_8);
+            Boolean enabled = null;
+            Type type = null;
+            String host = null;
+            Integer port = null;
+            for (String raw : text.split("\\R")) {
+                String line = raw.trim();
+                if (line.isEmpty() || line.charAt(0) == '#') continue;
+                int eq = line.indexOf('=');
+                if (eq <= 0) continue;
+                String key = line.substring(0, eq).trim();
+                String value = line.substring(eq + 1).trim();
+                switch (key) {
+                    case "enabled" -> enabled = Boolean.parseBoolean(value);
+                    case "type" -> type = parseType(value);
+                    case "host" -> host = value;
+                    case "port" -> {
+                        try {
+                            port = Integer.parseInt(value);
+                        } catch (NumberFormatException e) {
+                            port = 0;
+                        }
                     }
-                    result = new Settings(result.enabled(), result.type(), result.host(), port);
+                    default -> { }
                 }
-                default -> { }
             }
+            Settings migrated = Settings.merge(enabled, type, host, port);
+            Log.info("[Proxy] LEGACY_FILE_FOUND | " + migrated.describe());
+            return migrated;
+        } catch (IOException | RuntimeException e) {
+            Log.warn("[Proxy] LEGACY_READ_FAILED | FILE=" + file + " | ERROR=" + e);
+            return null;
         }
-        return result;
+    }
+
+    /** 把当前设置写回配置（后台线程）。 */
+    public static void save() {
+        ModConfig.setProxy(current);
     }
 }

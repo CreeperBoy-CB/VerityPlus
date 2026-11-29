@@ -1,6 +1,7 @@
 package com.cb2495.verityplus.widget;
 
 import com.cb2495.verityplus.config.ProxyConfig;
+import com.cb2495.verityplus.util.ConfigIO;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -93,6 +94,11 @@ public final class ProxyPanel {
     /** 「应用」之后的一条反馈，显示在面板底部；{@code null} 表示没有。 */
     private String feedback = null;
     private int feedbackColor = COLOR_HINT;
+
+    /** 是否正在后台探代理端口（探活期间「应用」置灰，避免连点堆出多条连接）。 */
+    private boolean probing = false;
+    /** 正在探的那一份设置；结果回来时用它和当前草稿比对。 */
+    private ProxyConfig.Settings probeCandidate = null;
 
     public ProxyPanel(Minecraft minecraft, Consumer<ProxyConfig.Settings> onApplied) {
         this.minecraft = minecraft;
@@ -249,6 +255,9 @@ public final class ProxyPanel {
             widget.visible = expanded;
             widget.active = expanded;
         }
+        // 探活期间「应用」保持置灰：这里如果不覆盖回去，
+        // 每次 syncVisibility 都会把按钮重新点亮，玩家就能连点堆出多条连接
+        if (probing && applyButton != null) applyButton.active = false;
         if (typeButton != null) typeButton.setMessage(Component.literal(draftType.label()));
         if (enabledButton != null) enabledButton.setMessage(enabledLabel());
     }
@@ -290,8 +299,17 @@ public final class ProxyPanel {
     /**
      * 点「应用」：把草稿变成当前设置，并回调让屏幕立刻重跑 Key 校验。
      * <p>先做参数检查；不合格就<b>不动</b>全局设置，只在面板底部报原因。
+     *
+     * <p><b>探活必须异步。</b> {@code probePort} 是一次真实的 TCP 连接，
+     * 超时 3 秒；地址不可达时还要等系统级的连接超时（可能更久）。
+     * 这个方法跑在渲染线程的 {@code mouseClicked} 里，同步调用就等于
+     * 把整个游戏卡住这几秒——窗口无响应、声音断断续续，玩家会以为游戏挂了。
+     * 所以这里只负责「发出去」，结果由 {@link ConfigIO#backToClient} 回到主线程再处理。
      */
     private void onApplyPressed() {
+        // 上一次探活还没回来：别让玩家连点堆出一串后台连接
+        if (probing) return;
+
         int port = parsePort();
         ProxyConfig.Settings candidate = new ProxyConfig.Settings(
                 draftEnabled, draftType, draftHost == null ? "" : draftHost.trim(), port);
@@ -301,7 +319,7 @@ public final class ProxyPanel {
             setFeedback(problem, COLOR_TITLE_INVALID);
             return;
         }
-        // 未启用时不校验地址端口，直接用「关闭」
+        // 未启用时不校验地址端口，直接用「关闭」：这一步不需要探活
         if (!candidate.enabled()) {
             ProxyConfig.set(ProxyConfig.Settings.disabled());
             ProxyConfig.save();
@@ -311,16 +329,47 @@ public final class ProxyPanel {
         }
 
         // 先探一次代理端口：端口没开与目标站不通，玩家该做的事完全不同
-        String portProblem = ProxyConfig.probePort(candidate);
+        beginProbe(candidate);
+    }
+
+    /** 在后台探代理端口，结果回到主线程再决定要不要真正应用。 */
+    private void beginProbe(ProxyConfig.Settings candidate) {
+        this.probing = true;
+        this.probeCandidate = candidate;
+        setFeedback("正在检查代理 " + candidate.host() + ":" + candidate.port() + "……",
+                COLOR_TITLE_ACTIVE);
+        if (applyButton != null) applyButton.active = false;
+
+        ConfigIO.run(() -> {
+            String portProblem = ProxyConfig.probePort(candidate);
+            ConfigIO.backToClient(() -> finishProbe(candidate, portProblem));
+        });
+    }
+
+    /** 探活回来了（在主线程）。 */
+    private void finishProbe(ProxyConfig.Settings candidate, String portProblem) {
+        this.probing = false;
+        this.probeCandidate = null;
+        if (applyButton != null) applyButton.active = true;
+
+        // 探活期间玩家可能已经改了草稿或关掉了代理：
+        // 那这一份结果就不再对应当前界面，直接丢掉，免得反馈对不上
+        if (!candidate.equals(currentCandidate())) return;
+
         if (portProblem != null) {
             setFeedback(portProblem, COLOR_TITLE_INVALID);
             return;
         }
-
         ProxyConfig.set(candidate);
         ProxyConfig.save();
         setFeedback("已应用：" + candidate.describe(), COLOR_TITLE_ACTIVE);
         onApplied.accept(candidate);
+    }
+
+    /** 按界面上的草稿现拼一份设置，用于判断探活结果是不是仍然有效。 */
+    private ProxyConfig.Settings currentCandidate() {
+        return new ProxyConfig.Settings(draftEnabled, draftType,
+                draftHost == null ? "" : draftHost.trim(), parsePort());
     }
 
     private int parsePort() {
