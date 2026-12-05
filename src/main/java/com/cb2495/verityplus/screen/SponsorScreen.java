@@ -24,8 +24,18 @@ public class SponsorScreen extends Screen {
     private int imageWidth, imageHeight;   // 原始像素尺寸
     private boolean loadFailed = false;
 
+    private final Screen parent;
+
     public SponsorScreen() {
+        this(null);
+    }
+
+    /**
+     * @param parent 关闭本页后回到的界面；{@code null} 表示直接回游戏
+     */
+    public SponsorScreen(Screen parent) {
         super(Component.literal("赞助"));
+        this.parent = parent;
     }
 
     @Override
@@ -129,9 +139,13 @@ public class SponsorScreen extends Screen {
         return true;
     }
 
-    /** 关闭本页回到游戏；它原来是配置界面的子页面，那个界面已移除。 */
+    /**
+     * 关闭本页回到来处。
+     * <p>从结束页点进来时回到那个结束页——玩家只是看一眼赞助码，
+     * 回来时不该发现引导被关掉、要重新走一遍。
+     */
     @Override
     public void onClose() {
-        Minecraft.getInstance().setScreen(null);
+        Minecraft.getInstance().setScreen(parent);
     }
 }
