@@ -18,12 +18,12 @@ import java.util.List;
  * 同时它又必须跨启动保存，所以不能放内存里。
  *
  * <h3>状态与页面的对应</h3>
- * 引导一共七页，状态直接沿用两端的既有名字：
+ * 引导一共五页，状态直接沿用两端的既有名字：
  * <table border="1">
  *   <caption>页面与状态</caption>
  *   <tr><th>页面</th><th>状态</th><th>下次启动</th></tr>
  *   <tr><td>欢迎页</td><td>{@code first_launch}</td><td>直接重新进欢迎页</td></tr>
- *   <tr><td>第 1~5 步</td><td>{@code guide_step_N}</td><td>问「是否继续」</td></tr>
+ *   <tr><td>第 1~3 步</td><td>{@code guide_step_N}</td><td>问「是否继续」</td></tr>
  *   <tr><td>结束页</td><td>{@code normal}</td><td>不再弹</td></tr>
  * </table>
  *
@@ -55,7 +55,7 @@ public final class GameState {
     private static final String KEY_LAUNCHES = "launches";
 
     /** 正式步骤的步数（不含欢迎页与结束页）。 */
-    public static final int STEPS = 5;
+    public static final int STEPS = 3;
 
     /** 状态串：欢迎页 / 首次启动。 */
     private static final String NAME_FIRST_LAUNCH = "first_launch";
@@ -71,7 +71,7 @@ public final class GameState {
          * <p>两者行为一致——都要弹引导，但都不问「是否继续」。
          */
         FIRST_LAUNCH,
-        /** 配置到一半（第 1~5 步之一），续做时要先问玩家「是否继续」。 */
+        /** 配置到一半（第 1~3 步之一），续做时要先问玩家「是否继续」。 */
         GUIDE_PENDING,
         /** 配置已完成（停在结束页），之后不再弹任何引导界面。 */
         NORMAL
@@ -145,7 +145,7 @@ public final class GameState {
 
     /**
      * 是否应该先问玩家「上次的配置未完成，是否继续」。
-     * <p>只有停在第 1~5 步时才问。首次启动与停留欢迎页都直接重进欢迎页——
+     * <p>只有停在第 1~3 步时才问。首次启动与停留欢迎页都直接重进欢迎页——
      * 玩家在欢迎页还没动过任何东西，没必要打断他。
      */
     public static boolean needsResumePrompt() {
