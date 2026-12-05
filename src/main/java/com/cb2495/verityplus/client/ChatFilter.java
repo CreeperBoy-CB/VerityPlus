@@ -38,6 +38,11 @@ public class ChatFilter {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onClientChatReceived(ClientChatReceivedEvent event) {
+        // 玩家在 VerityPlus 配置界面里关掉了聊天翻译：整条链路不碰，
+        // 连下面那条「没有译文时丢掉 Setup Tutorial」也一并跳过——
+        // 那条判断的存在意义是「译文没生效」，而现在是我们主动要求不翻
+        if (!ChatTranslator.isUserEnabled()) return;
+
         Component message = event.getMessage();
         if (message == null) return;
 

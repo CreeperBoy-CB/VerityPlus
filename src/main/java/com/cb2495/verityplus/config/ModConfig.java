@@ -25,6 +25,7 @@ public final class ModConfig {
     private static final String SHOW_SPONSOR = "ShowSponsor";
     private static final String SHOW_DEEPSEEK_HINT = "ShowDeepSeekHint";
     private static final String PRICING_HINT_INTRODUCED = "PricingHintIntroduced";
+    private static final String TRANSLATE_CHAT = "TranslateChat";
 
     /** 代理设置所在的段落：与界面外观类开关分开，玩家一眼能看出这是一组。 */
     private static final String PROXY_SECTION = "[Proxy]";
@@ -41,6 +42,23 @@ public final class ModConfig {
 
     /** 是否已在首次启动时说明过峰谷提示可关闭。 */
     private static final boolean DEFAULT_PRICING_HINT_INTRODUCED = false;
+
+    /** 聊天栏中文翻译开关的默认值。 */
+    private static final boolean DEFAULT_TRANSLATE_CHAT = true;
+
+    /**
+     * 各项的默认值，供配置界面的「重置」使用。
+     * <p>YACL 的 {@code binding(default, getter, setter)} 第一个参数就是
+     * {@code defaultValue()}，点「重置」会回到它。那里<b>不能</b>填当前值——
+     * 填当前值等于重置到「现在」，按钮点了没有任何反应。
+     */
+    public static final class Defaults {
+        private Defaults() {}
+
+        public static final boolean SHOW_SPONSOR = DEFAULT_SHOW_SPONSOR;
+        public static final boolean SHOW_DEEPSEEK_HINT = DEFAULT_SHOW_DEEPSEEK_HINT;
+        public static final boolean TRANSLATE_CHAT = DEFAULT_TRANSLATE_CHAT;
+    }
 
     /** 本模组的配置文件名。 */
     private static final String FILE_NAME = "verityplus-common.toml";
@@ -88,6 +106,7 @@ public final class ModConfig {
         boolean showSponsor = DEFAULT_SHOW_SPONSOR;
         boolean showDeepSeekHint = DEFAULT_SHOW_DEEPSEEK_HINT;
         boolean pricingHintIntroduced = DEFAULT_PRICING_HINT_INTRODUCED;
+        boolean translateChat = DEFAULT_TRANSLATE_CHAT;
         // 代理：字段类型直接用 ProxyConfig.Settings，避免两处各存一份同样的四个值
         ProxyConfig.Settings proxy = ProxyConfig.Settings.disabled();
 
@@ -97,6 +116,7 @@ public final class ModConfig {
             out.showSponsor = this.showSponsor;
             out.showDeepSeekHint = this.showDeepSeekHint;
             out.pricingHintIntroduced = this.pricingHintIntroduced;
+            out.translateChat = this.translateChat;
             out.proxy = this.proxy;
             return out;
         }
@@ -185,6 +205,24 @@ public final class ModConfig {
         ConfigIO.run(() -> writeToDisk(updated));
     }
 
+    // ---------- 聊天栏翻译开关 ----------
+
+    /**
+     * 是否把 Verity 发来的聊天消息换成中文。默认 {@code true}。
+     * <p>关掉之后聊天栏回到 Verity 原文（英文），界面与下拉框不受影响。
+     */
+    public static boolean isTranslateChat() {
+        return values().translateChat;
+    }
+
+    /** 写入 TranslateChat；文件或段落不存在时自动创建。 */
+    public static void setTranslateChat(boolean value) {
+        Values updated = values().copy();
+        updated.translateChat = value;
+        values = updated;
+        ConfigIO.run(() -> writeToDisk(updated));
+    }
+
     // ---------- 代理设置 ----------
 
     /**
@@ -223,6 +261,8 @@ public final class ModConfig {
                     result.showDeepSeekHint = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, PRICING_HINT_INTRODUCED)) {
                     result.pricingHintIntroduced = ConfigFileUtils.parseBoolean(line);
+                } else if (ConfigFileUtils.lineMatchesKey(line, TRANSLATE_CHAT)) {
+                    result.translateChat = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, PROXY_ENABLED)) {
                     proxyEnabled = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, PROXY_TYPE)) {
@@ -255,6 +295,7 @@ public final class ModConfig {
         ConfigFileUtils.replaceOrAddRaw(lines, SHOW_SPONSOR, String.valueOf(snapshot.showSponsor), SECTION);
         ConfigFileUtils.replaceOrAddRaw(lines, SHOW_DEEPSEEK_HINT, String.valueOf(snapshot.showDeepSeekHint), SECTION);
         ConfigFileUtils.replaceOrAddRaw(lines, PRICING_HINT_INTRODUCED, String.valueOf(snapshot.pricingHintIntroduced), SECTION);
+        ConfigFileUtils.replaceOrAddRaw(lines, TRANSLATE_CHAT, String.valueOf(snapshot.translateChat), SECTION);
 
         // 代理单独一段：这四项是「本模组自己的请求怎么联网」，与上面几个界面开关不是一类
         if (lines.stream().noneMatch(l -> l.trim().equals(PROXY_SECTION))) {

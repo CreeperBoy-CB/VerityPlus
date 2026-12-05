@@ -1,5 +1,6 @@
 package com.cb2495.verityplus.client;
 
+import com.cb2495.verityplus.config.ModConfig;
 import com.cb2495.verityplus.util.Log;
 
 import net.minecraft.client.Minecraft;
@@ -52,9 +53,23 @@ final class ChatTranslator {
         }
     }
 
+    /**
+     * 只看游戏语言决定译文要不要生效。
+     * <p>与 {@link #isUserEnabled()} 是<b>两个独立条件</b>：这里管「游戏是不是中文」，
+     * 那里管「玩家自己要不要翻译」。两者都成立才翻。
+     */
     static boolean isEnabled() {
         ensureReady();
         return !disabled;
+    }
+
+    /**
+     * 用户是否在 VerityPlus 配置界面里打开了聊天栏翻译。默认开。
+     * <p>{@link ChatFilter} 用它决定要不要处理这条消息：关掉就是完全不碰，
+     * 而不是「翻了再翻回去」——AI 回答里出现的英文不该被任何替换碰到。
+     */
+    static boolean isUserEnabled() {
+        return ModConfig.isTranslateChat();
     }
 
     /** 只看游戏语言，不看系统语言。 */

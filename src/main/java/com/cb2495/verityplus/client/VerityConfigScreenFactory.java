@@ -161,7 +161,39 @@ public final class VerityConfigScreenFactory {
         for (Field field : VeritySpec.extraBooleans(spec, LISTED_BOOLEANS)) {
             tickBox(category, field.getName());
         }
+
+        // VerityPlus 自己的配置入口。放在最后一行：上面都是 Verity 的选项，
+        // 这一行属于本模组，混在中间会让人分不清它改的是谁的配置。
+        category.option(ButtonOption.createBuilder()
+                .name(Component.literal("配置 VerityPlus"))
+                .text(Component.literal("打开"))
+                .description(OptionDescription.of(Component.literal(
+                        "打开 VerityPlus 自己的配置界面。\n"
+                                + "那里改的是本模组的设置（代理、聊天翻译、赞助入口等），"
+                                + "与这里 Verity 的选项互不影响。")))
+                .action((screen, option) -> openVerityPlusConfig())
+                .build());
         return category.build();
+    }
+
+    /**
+     * 打开 VerityPlus 自己的配置界面。
+     * <p>关掉之后要回到<b>Verity 的配置界面</b>：玩家是从「常规」页点进来的，
+     * 关掉就掉回主菜单会让人以为走错了地方。
+     * <p>但落点不能直接用当前那个 YACL 实例：YACL 在关闭时会释放内部状态，
+     * 把旧实例重新 {@code setScreen} 回去只会得到一页空白（同 {@link #recreate}
+     * 的说明）。所以落点交给 {@link OriginalConfigBackHook.HopScreen}——
+     * 它在真正显示时现场重建一份新的 Verity 配置界面，并停回「常规」页。
+     */
+    private static void openVerityPlusConfig() {
+        Minecraft minecraft = Minecraft.getInstance();
+        // 标签页要在换界面之前读：换完就只剩新界面了
+        String keepTab = minecraft.screen instanceof YACLScreen current ? currentTab(current) : null;
+        Screen back = new OriginalConfigBackHook.HopScreen(null, keepTab);
+        Screen target = VerityPlusConfigScreen.create(back);
+        if (target != null) {
+            minecraft.setScreen(target);
+        }
     }
 
     // ============================================================

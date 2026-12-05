@@ -6,6 +6,7 @@ import com.cb2495.verityplus.config.AiModelInfo;
 import com.cb2495.verityplus.config.GameState;
 import com.cb2495.verityplus.config.ModelCatalog;
 import com.cb2495.verityplus.config.ModelPresets;
+import com.cb2495.verityplus.config.ModConfig;
 import com.cb2495.verityplus.config.Providers;
 import com.cb2495.verityplus.config.ProxyConfig;
 import com.cb2495.verityplus.config.VerityConfigManager;
@@ -3822,11 +3823,15 @@ public class GuideScreen extends Screen {
         lines.add(new FinishLine(List.of(
                 new FinishSegment("点击下方“进入Verity JE配置页面”可以调整更多选项", COLOR_BODY, false)),
                 -1, null));
-        lines.add(new FinishLine(List.of(
-                new FinishSegment("如果你觉得这个引导很不错，可以", COLOR_HINT, false),
-                new FinishSegment("[点击此处]", COLOR_RETRY_LINK, true),
-                new FinishSegment("赞助作者CB2495", COLOR_HINT, false)),
-                1, sponsorLink));
+        // 赞助那一行受 VerityPlus 配置界面的「显示赞助入口」控制；
+        // 关掉时整行不出现，可点区域也随之为空（点击判定读的就是这个数组）
+        if (ModConfig.isShowSponsor()) {
+            lines.add(new FinishLine(List.of(
+                    new FinishSegment("如果你觉得这个引导很不错，可以", COLOR_HINT, false),
+                    new FinishSegment("[点击此处]", COLOR_RETRY_LINK, true),
+                    new FinishSegment("赞助作者CB2495", COLOR_HINT, false)),
+                    1, sponsorLink));
+        }
         lines.add(new FinishLine(List.of(
                 new FinishSegment("当然，也欢迎你来到", COLOR_HINT, false),
                 new FinishSegment("[我的Github仓库]", COLOR_RETRY_LINK, true),
@@ -3843,6 +3848,11 @@ public class GuideScreen extends Screen {
      * 那种窗口下超出的部分直接裁掉——比缩小字号更可接受。
      */
     private void renderFinishText(GuiGraphics graphics) {
+        // 先无条件清空两个可点区域：赞助那一行可能在配置里被关掉而不进 lines，
+        // 那样它对应的数组就没人清理，点击判定会按上一帧的旧坐标继续生效
+        clearLink(sponsorLink);
+        clearLink(repoLink);
+
         List<FinishLine> lines = finishBodyLines();
         int lineStep = this.font.lineHeight + TEXT_LINE_GAP;
         int lineHeight = this.font.lineHeight;

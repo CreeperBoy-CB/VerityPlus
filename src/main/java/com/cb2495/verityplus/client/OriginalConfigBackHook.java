@@ -89,12 +89,24 @@ public final class OriginalConfigBackHook {
         /** 中文界面建不出来时退回的地方。 */
         private final Screen fallback;
 
+        /** 要把玩家停回哪个标签页；{@code null} 表示用默认的第一页。 */
+        private final String keepTab;
+
         /** 已经被触发过，避免界面重开时反复跳转。 */
         private boolean jumped;
 
         HopScreen(Screen fallback) {
+            this(fallback, null);
+        }
+
+        /**
+         * @param keepTab 重建后要停回的标签页标题（如「常规」）；
+         *                从某一页点进来时传它，玩家关掉后不会被弹回第一页
+         */
+        HopScreen(Screen fallback, String keepTab) {
             super(net.minecraft.network.chat.Component.literal("Verity 配置"));
             this.fallback = fallback;
+            this.keepTab = keepTab;
         }
 
         @Override
@@ -103,7 +115,7 @@ public final class OriginalConfigBackHook {
             jumped = true;
             var minecraft = net.minecraft.client.Minecraft.getInstance();
             minecraft.execute(() -> {
-                Screen chinese = VerityConfigScreenFactory.create(fallback, null);
+                Screen chinese = VerityConfigScreenFactory.create(fallback, keepTab);
                 minecraft.setScreen(chinese != null ? chinese : fallback);
             });
         }
