@@ -7,6 +7,7 @@ import com.cb2495.verityplus.util.Log;
 
 import dev.isxander.yacl3.api.ButtonOption;
 import dev.isxander.yacl3.api.ConfigCategory;
+import dev.isxander.yacl3.api.LabelOption;
 import dev.isxander.yacl3.api.Option;
 import dev.isxander.yacl3.api.OptionDescription;
 import dev.isxander.yacl3.api.YetAnotherConfigLib;
@@ -14,6 +15,7 @@ import dev.isxander.yacl3.api.controller.EnumControllerBuilder;
 import dev.isxander.yacl3.api.controller.IntegerFieldControllerBuilder;
 import dev.isxander.yacl3.api.controller.StringControllerBuilder;
 import dev.isxander.yacl3.api.controller.TickBoxControllerBuilder;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -59,7 +61,8 @@ public final class VerityPlusConfigScreen {
                     .title(Component.literal(TITLE))
                     .category(general())
                     .category(ai())
-                    .category(experience());
+                    .category(experience())
+                    .category(advanced());
             // 刻意不调用 .save(...)：每一项都用 .instant(true) 即时写进 ModConfig，
             // 它再交给 ConfigIO 在后台线程落盘，不存在「攒着等点完成」的待生效改动。
             // YACL 的 Builder 自带一个空的 saveFunction 默认值，省略是安全的；
@@ -76,14 +79,78 @@ public final class VerityPlusConfigScreen {
     // ============================================================
 
     /**
-     * 常规：网络代理与界面上的赞助入口。
-     * <p>代理在这里放的是四个基础项而不是 {@code ProxyPanel} 那套带探活的折叠面板——
-     * 那个面板是引导流程第二步的专用控件，塞进 YACL 的选项列表会与其滚动、
-     * 布局互相打架。这里改完直接生效，探活仍然留在引导流程里做。
+     * 常规：日常会调整的开关。
+     * <p>原来这里的两个 AI 相关开关单独占一页（「AI 增强」），但它们实际上是
+     * 玩家最常动的两个开关，和一页一个「显示赞助入口」混不出主次，
+     * 所以并到常规来。那一页暂时空着，留给以后的新选项。
      */
     private static ConfigCategory general() {
         ConfigCategory.Builder category = ConfigCategory.createBuilder()
                 .name(Component.literal("常规"));
+
+        category.option(Option.<Boolean>createBuilder()
+                .name(Component.literal("显示赞助入口"))
+                .description(OptionDescription.of(Component.literal(
+                        "在配置引导最后一页显示「赞助作者」那一行。\n"
+                                + "关掉之后那一行连同它的点击区域一起消失，"
+                                + "Github 仓库那一行不受影响。")))
+                .binding(ModConfig.Defaults.SHOW_SPONSOR,
+                        ModConfig::isShowSponsor,
+                        ModConfig::setShowSponsor)
+                .controller(TickBoxControllerBuilder::create)
+                .instant(true)
+                .build());
+
+        category.option(Option.<Boolean>createBuilder()
+                .name(Component.literal("DeepSeek 峰谷时段提示"))
+                .description(OptionDescription.of(Component.literal(
+                        "在 DeepSeek 的错峰优惠时段开始时，在聊天栏提示一次。\n"
+                                + "与指令 /vc dshint 是同一个开关。")))
+                .binding(ModConfig.Defaults.SHOW_DEEPSEEK_HINT,
+                        ModConfig::isShowDeepSeekHint,
+                        value -> {
+                            ModConfig.setShowDeepSeekHint(value);
+                            // 那边为了避免每次 tick 读盘，自己缓存了开关状态，
+                            // 改完必须通知它重读，否则要下次进游戏才生效
+                            ModpackHelperBridge.refreshDeepSeekToggle();
+                        })
+                .controller(TickBoxControllerBuilder::create)
+                .instant(true)
+                .build());
+
+        category.option(Option.<Boolean>createBuilder()
+                .name(Component.literal("聊天栏中文翻译"))
+                .description(OptionDescription.of(Component.literal(
+                        "把 Verity 发到聊天栏的固定语句换成中文。\n\n"
+                                + "只认词表里有的整句（含「Karma updated to 12.」这类"
+                                + "固定前缀 + 数值），AI 自己生成的回答不会被替换。\n"
+                                + "关掉后聊天栏回到 Verity 原文，界面上的中文不受影响。")))
+                .binding(ModConfig.Defaults.TRANSLATE_CHAT,
+                        ModConfig::isTranslateChat,
+                        ModConfig::setTranslateChat)
+                .controller(TickBoxControllerBuilder::create)
+                .instant(true)
+                .build());
+
+        return category.build();
+    }
+
+    // ============================================================
+    // 高级
+    // ============================================================
+
+    /**
+     * 高级：网络代理。
+     * <p>代理单独一页而不是留在常规里：它只在网络环境特殊时才需要动，
+     * 填错了反而会让所有检测请求都连不上，和「显示赞助入口」那种随手开关
+     * 不该混在一页里。
+     * <p>这里放的是四个基础项，不是 {@code ProxyPanel} 那套带探活的折叠面板——
+     * 那个面板是引导流程第二步的专用控件，塞进 YACL 的选项列表会与其滚动、
+     * 布局互相打架。这里改完直接生效，探活仍然留在引导流程里做。
+     */
+    private static ConfigCategory advanced() {
+        ConfigCategory.Builder category = ConfigCategory.createBuilder()
+                .name(Component.literal("高级"));
 
         category.option(Option.<Boolean>createBuilder()
                 .name(Component.literal("启用代理"))
@@ -145,19 +212,6 @@ public final class VerityPlusConfigScreen {
                 .instant(true)
                 .build());
 
-        category.option(Option.<Boolean>createBuilder()
-                .name(Component.literal("显示赞助入口"))
-                .description(OptionDescription.of(Component.literal(
-                        "在配置引导最后一页显示「赞助作者」那一行。\n"
-                                + "关掉之后那一行连同它的点击区域一起消失，"
-                                + "Github 仓库那一行不受影响。")))
-                .binding(ModConfig.Defaults.SHOW_SPONSOR,
-                        ModConfig::isShowSponsor,
-                        ModConfig::setShowSponsor)
-                .controller(TickBoxControllerBuilder::create)
-                .instant(true)
-                .build());
-
         return category.build();
     }
 
@@ -184,56 +238,42 @@ public final class VerityPlusConfigScreen {
     }
 
     // ============================================================
-    // AI 增强
+    // AI 增强（暂时留空）
     // ============================================================
 
-    /** AI 增强：与本模组替 Verity 做的 AI 相关增强有关。 */
+    /**
+     * AI 增强：暂时留空，原有两项已并入「常规」。
+     *
+     * <p><b>为什么要放一行说明，而不是真的建一个空分类：</b>
+     * YACL 的 {@code ConfigCategory.Builder.build()} 里有一句
+     * {@code Validate.notEmpty(...)}，检查的虽然只是「根分组 + 显式分组」这个列表
+     * （它总会先塞进一个根分组，所以能通过），但一个没有任何选项的分类
+     * 在界面上会成为一张空白页——玩家只会以为界面坏了。
+     * 用 {@link LabelOption} 放一行字，分类里就有了内容、渲染路径与普通选项一致，
+     * 又不产生任何可配置项。
+     *
+     * <p>以后往这里加选项时，把下面这行 LabelOption 删掉即可。
+     */
     private static ConfigCategory ai() {
         ConfigCategory.Builder category = ConfigCategory.createBuilder()
                 .name(Component.literal("AI 增强"));
 
-        category.option(Option.<Boolean>createBuilder()
-                .name(Component.literal("DeepSeek 峰谷时段提示"))
-                .description(OptionDescription.of(Component.literal(
-                        "在 DeepSeek 的错峰优惠时段开始时，在聊天栏提示一次。\n"
-                                + "与指令 /vc dshint 是同一个开关。")))
-                .binding(ModConfig.Defaults.SHOW_DEEPSEEK_HINT,
-                        ModConfig::isShowDeepSeekHint,
-                        value -> {
-                            ModConfig.setShowDeepSeekHint(value);
-                            // 那边为了避免每次 tick 读盘，自己缓存了开关状态，
-                            // 改完必须通知它重读，否则要下次进游戏才生效
-                            ModpackHelperBridge.refreshDeepSeekToggle();
-                        })
-                .controller(TickBoxControllerBuilder::create)
-                .instant(true)
-                .build());
-
-        category.option(Option.<Boolean>createBuilder()
-                .name(Component.literal("聊天栏中文翻译"))
-                .description(OptionDescription.of(Component.literal(
-                        "把 Verity 发到聊天栏的固定语句换成中文。\n\n"
-                                + "只认词表里有的整句（含「Karma updated to 12.」这类"
-                                + "固定前缀 + 数值），AI 自己生成的回答不会被替换。\n"
-                                + "关掉后聊天栏回到 Verity 原文，界面上的中文不受影响。")))
-                .binding(ModConfig.Defaults.TRANSLATE_CHAT,
-                        ModConfig::isTranslateChat,
-                        ModConfig::setTranslateChat)
-                .controller(TickBoxControllerBuilder::create)
-                .instant(true)
-                .build());
+        category.option(LabelOption.create(
+                Component.literal("此页暂时没有选项。原有的「DeepSeek 峰谷时段提示」"
+                        + "与「聊天栏中文翻译」已移到「常规」页。")
+                        .withStyle(ChatFormatting.GRAY)));
 
         return category.build();
     }
 
     // ============================================================
-    // 体验增强
+    // 增强功能
     // ============================================================
 
-    /** 体验增强：一次性操作与工具入口，本身不产生配置值。 */
+    /** 增强功能：一次性操作与工具入口，本身不产生配置值。 */
     private static ConfigCategory experience() {
         ConfigCategory.Builder category = ConfigCategory.createBuilder()
-                .name(Component.literal("体验增强"));
+                .name(Component.literal("增强功能"));
 
         category.option(ButtonOption.createBuilder()
                 .name(Component.literal("重新走一遍配置引导"))
