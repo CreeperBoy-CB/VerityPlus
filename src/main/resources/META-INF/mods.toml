@@ -10,9 +10,24 @@ authors = "${mod_authors}"
 description = '''${mod_description}'''
 logoFile = "icon.png"
 
+# Verity JE 是本模组的前置：本模组做的事就是给它的配置界面换中文、
+# 并往它的配置文件里写值。没有 Verity 时引导里的每一步都无处落脚，
+# 所以这里声明为强制依赖，让缺失时在加载阶段就给出明确提示，
+# 而不是等玩家点开界面才抛 NoClassDefFoundError。
+#
+# 版本下限取 6.0.0：本模组的文案对照表、配置项名（含 STT_MODEL、
+# IMMERSIVE_MODE 等）都是按 6.0.0 的 VerityConfigUI 与 ForgeConfigSpec 核对的。
+[[dependencies.${mod_id}]]
+    modId = "verity"
+    mandatory = true
+    versionRange = "[6.0.0,)"
+    ordering = "AFTER"
+    side = "CLIENT"
+
 # YACL 是 Verity 配置界面的渲染库，本模组用同一套 API 搭中文界面。
-# 装了 Verity 的玩家一定有它；这里声明出来只是为了让缺失时给出明确提示，
-# 而不是在点开配置界面时才抛 NoClassDefFoundError。
+# Verity 自己已经把 YACL 声明为强制前置，所以这里标成非强制、
+# 只用来告诉加载器「本模组的类要在它之后加载」——
+# 标成 mandatory 等于把同一条要求说两遍，缺 YACL 时玩家会看到两条重复报错。
 [[dependencies.${mod_id}]]
     modId = "yet_another_config_lib_v3"
     mandatory = false
