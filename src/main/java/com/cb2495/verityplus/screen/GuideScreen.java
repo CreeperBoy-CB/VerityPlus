@@ -31,12 +31,14 @@ import java.util.List;
 /**
  * 引导教程界面。
  *
- * <h3>七页</h3>
+ * <h3>五页</h3>
  * <pre>
- * 欢迎页 → 第 1 步 → … → 第 5 步 → 结束页
+ * 欢迎页 → 第 1 步 → … → 第 3 步 → 结束页
  * </pre>
- * 欢迎页已有真实文案（见 {@link #renderStartText}）；中间 5 步与结束页仍是占位文字
- * （「这是引导教程第 x 步」「配置已结束」），真实内容（选提供商、填 Key 等）之后再往里填。
+ * 欢迎页已有真实文案（见 {@link #renderStartText}）；三步是真实内容（选提供商、
+ * 填 API Key、选模型），走完第 3 步直接进结束页。
+ * <p>思考深度、语音、语言等后续主题还没做，等做的时候把 {@code GameState.STEPS}
+ * 调大、再给新步号补内容即可，进度条与页码都跟着 {@code STEPS} 走。
  *
  * <h3>按钮</h3>
  * <ul>
@@ -57,6 +59,12 @@ public class GuideScreen extends Screen {
     // ---------- 布局 ----------
     private static final int BUTTON_WIDTH = 90;
     private static final int BUTTON_HEIGHT = 20;
+    /**
+     * 结束页并排两个按钮时，每个按钮的宽度。
+     * <p>「进入Verity JE配置页面」实测约 108px（ASCII 按原版字体最多 6px/字符），
+     * 120 留给它左右各 6px，不至于贴边。
+     */
+    private static final int FINISH_BUTTON_WIDTH = 120;
     /** 相邻按钮之间的间隙。 */
     private static final int BUTTON_GAP = 5;
     /** 按钮行距离屏幕底部的边距。 */
@@ -91,7 +99,7 @@ public class GuideScreen extends Screen {
     private static final int BAR_RIGHT_MARGIN = 16;
     /** 标题文字与进度条之间的水平间隙。 */
     private static final int BAR_TITLE_GAP = 8;
-    /** 每步分成几份；15 份 ÷ 5 步 = 每步 3 份。 */
+    /** 每步分成几份；9 份 ÷ 3 步 = 每步 3 份。 */
     private static final int SUB_STEPS = 3;
     /** 步骤细条：宽 1px、高 6px，比进度条上下各多出 1px 更醒目。 */
     private static final int TICK_WIDTH = 1;
@@ -175,7 +183,7 @@ public class GuideScreen extends Screen {
 
     /**
      * 第 2 步里玩家是否已经点过「获取！」打开过开放平台。
-     * <p>做成静态：进度条 +1 的效果翻页回来还得认账。
+     * <p>做成静态：进度条往前走的效果翻页回来还得认账。
      */
     private static boolean registerLinkOpened = false;
 
@@ -202,11 +210,20 @@ public class GuideScreen extends Screen {
     /** 主按钮（开始 / 确认 / 继续 / 完成）的引用：第 2 步要按 Key 的结论置灰。 */
     private GuideButton mainButton;
 
+    /**
+     * 入场位移用的控件基准位置。
+     * <p>键是控件对象本身，值是它在布局里的最终 (x, y)。每帧按入场进度
+     * 给控件设置「基准 + 偏移」，所以必须记住基准，不能就地累加。
+     * <p>只收中部按钮与左上角元素；其它控件（输入框、表格等）不参与位移。
+     */
+    private final java.util.Map<net.minecraft.client.gui.components.AbstractWidget, int[]> introBase =
+            new java.util.IdentityHashMap<>();
+
     // ================= 第 3 步：选模型 =================
 
     /**
      * 第 3 步的模型表。
-     * <p>做成静态：翻到第 4 步再翻回来，玩家刚选好的模型与排序方式不该被清掉。
+     * <p>做成静态：翻到第 3 步再翻回来，玩家刚选好的模型与排序方式不该被清掉。
      * 只在 {@link #resetStepAnswers()} 里重建。
      */
     private static ModelTablePanel modelPanel = null;
@@ -290,27 +307,6 @@ public class GuideScreen extends Screen {
     private final Runnable onFinished;
 
     // ---------- 进度条运行时状态 ----------
-    /**
-     * 本页当前步骤已完成的份数（0..{@link #SUB_STEPS}）。
-     * <p>进入页面时从 0 开始，由调试按钮「+1」推进；推到满则自动进入下一页。
-     */
-    private int subStepProgress = 0;
-    /** 本页已经点了几次「+1」，上限 {@link #DEBUG_CLICK_LIMIT}。 */
-    private int debugClicks = 0;
-
-    /**
-     * 「+1」按钮每页最多点几次。
-     * <p>一步分 {@link #SUB_STEPS} 份，点满这些份这一步就完成了，
-     * 再点一次就是下一步——所以上限就是份数本身。
-     */
-    private static final int DEBUG_CLICK_LIMIT = SUB_STEPS;
-
-    /** 调试「+1」按钮尺寸。 */
-    private static final int PLUS_BUTTON_SIZE = 20;
-    private static final int PLUS_BUTTON_HEIGHT = 16;
-
-    /** 调试「+1」按钮的引用，用于在次数用尽后置灰。 */
-    private Button plusButton;
 
     /** 进度条是否已经展开（点了「开始」之后为 true）。 */
     private boolean barExpanded = false;
@@ -335,6 +331,28 @@ public class GuideScreen extends Screen {
     private static long appearStartMs = 0L;
 
     /**
+     * 入场遮罩的起始时间；0 表示本轮不播（或还没开始计时）。
+     * <p>与 {@link #appearStartMs} 分开存：进度条的出现动画每翻一页都会重播
+     * （那是它的设计），而遮罩只在整个引导的入口处播一次。
+     */
+    private static long fadeInStartMs = 0L;
+
+    /**
+     * 已请求淡入、但还没画出第一帧。
+     * <p>置位在 {@link #beginFadeIn()}（init 里），清在 {@link #fadeInAlpha()} 的
+     * 第一次调用——那一帧才记 {@link #fadeInStartMs}。
+     *
+     * <p><b>为什么不能一请求就计时：</b>实测日志显示 init() 到引导第一帧之间
+     * 隔了整整一秒多（Verity 开场动画收尾 + 界面切换），若在 init 里就用
+     * {@code System.currentTimeMillis()} 起算，等界面真正画出来时动画已经播完，
+     * 表现就是「完全没有淡入」。
+     */
+    private static boolean fadePending = false;
+
+    /** 遮罩淡出的时长。包级可见：{@code ResumePrompt} 的确认框要按它算延迟。 */
+    static final long FADE_IN_MS = 1000L;
+
+    /**
      * 本轮引导里<b>到达过</b>的最高步号（1..STEPS），0 表示还没进过任何一步。
      * <p>与「当前是第几步」区分开：玩家可以点金色细条往回翻，
      * 回去之后后面那些步依然算「到达过」，颜色不该褪掉。
@@ -356,6 +374,22 @@ public class GuideScreen extends Screen {
     private static final long BAR_MOVE_MS = 600L;
 
     // ---------- 构造 ----------
+
+    /**
+     * 本次启动是否还允许播放入场遮罩。
+     * <p>遮罩只服务于一个场景：Verity 的 intro 播完、它的黑屏结尾接上引导的淡入。
+     * 那只发生在游戏启动后<b>第一次</b>进引导。
+     *
+     * <p>所以这是个「一次性」开关：默认 {@code true}（本次启动还没播过），
+     * 播放后立刻置 {@code false}，之后无论是
+     * <ul>
+     *   <li>从配置界面的「配置引导」进来，</li>
+     *   <li>在 ResumePrompt 里选「继续」或「从头开始」，</li>
+     *   <li>引导内部翻页、窗口缩放重建</li>
+     * </ul>
+     * 都不再播放。
+     */
+    private static boolean fadeInAvailable = true;
 
     private GuideScreen(Position position, int step, Runnable onFinished) {
         super(Component.literal("引导教程"));
@@ -494,9 +528,49 @@ public class GuideScreen extends Screen {
 
     // ---------- 入口 ----------
 
-    /** 从欢迎页开始，用于首次启动。 */
+    /**
+     * 从欢迎页开始，用于首次启动。
+     * <p>不传 {@code onFinished}：首次启动进来的引导，退出时回<b>游戏主界面</b>，
+     * 不该跳到配置页面。只有从配置界面点「配置引导」进来的那条路
+     * （{@link #openFrom}）才会把配置界面作为来处。
+     */
     public static void openFromStart() {
         Minecraft.getInstance().setScreen(start(null));
+    }
+
+    /**
+     * 请求播放一次入场遮罩淡出，并把「本次启动已用掉」记上。
+     * <p>只该由 {@link #init()} 在 {@link #fadeInAvailable} 为真时调用。
+     * <p><b>这里不记起始时间</b>，只置 {@link #fadePending}：真正的计时在
+     * 第一帧渲染时才开始（原因见该字段的注释）。
+     */
+    private static void beginFadeIn() {
+        fadePending = true;
+        fadeInStartMs = 0L;
+        fadeInAvailable = false;
+    }
+
+    /**
+     * 关闭本次启动剩余的入场遮罩。
+     * <p>从配置界面或 ResumePrompt 进引导时调用：那两种情况玩家已经在游戏里、
+     * 界面之间是正常切换，再挡一层黑幕属于多余动效。
+     */
+    public static void suppressFadeIn() {
+        fadeInAvailable = false;
+        fadePending = false;
+        fadeInStartMs = 0L;
+    }
+
+    /** 反射调 {@code VerityConfigScreenFactory.create(null)}；失败返回 {@code null} 表示回游戏。 */
+    private static Screen buildVerityConfig() {
+        try {
+            Class<?> factory = Class.forName("com.cb2495.verityplus.client.VerityConfigScreenFactory");
+            Object built = factory.getMethod("create", Screen.class).invoke(null, (Object) null);
+            return built instanceof Screen screen ? screen : null;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Log.warn("[Guide] OPEN_CONFIG_FAILED | ERROR=" + e);
+            return null;
+        }
     }
 
     /**
@@ -515,6 +589,9 @@ public class GuideScreen extends Screen {
      * <p>从欢迎页开始：玩家是主动选择「重新配一遍」。
      */
     public static void openFrom(Screen caller, Runnable onFinished) {
+        // 从配置界面的「配置引导」进来：玩家已经在游戏里，界面间是正常切换，
+        // 不该再挡一层黑幕
+        suppressFadeIn();
         Minecraft.getInstance().setScreen(start(onFinished));
     }
 
@@ -534,6 +611,18 @@ public class GuideScreen extends Screen {
     protected void init() {
         super.init();
 
+        // 入场遮罩的触发点放在这里，而不是各个 openXxx 入口里：
+        // init() 是每条进入路径都会经过的唯一位置，放这里不会漏。
+        //
+        // fadeInAvailable 是「本次启动还没播过」的一次性开关（见它的注释）。
+        // 播放后立刻置 false，所以：
+        //   - 引导内部翻页、窗口缩放重建（init 会重跑）→ 不再播；
+        //   - 从配置界面或 ResumePrompt 进引导 → 入口已 suppressFadeIn，不播；
+        //   - 只有游戏启动后第一次进引导才会播。
+        if (fadeInAvailable) {
+            beginFadeIn();
+        }
+
         // 进入本页就落盘：玩家在这里直接关游戏也能正确记住进度。
         // 这一段决定了状态文件里写什么，改动时要与 fromCurrentPage 同步。
         switch (position) {
@@ -545,13 +634,13 @@ public class GuideScreen extends Screen {
         int buttonY = this.height - BUTTON_BOTTOM_MARGIN;
 
         // 左上角「←」：每一页都有。欢迎页上它没有上一页，等同「跳过」。
-        this.addRenderableWidget(Button.builder(Component.literal("←"), btn -> prev())
+        // 从左边缘滑入：记下最终位置，每帧按入场进度加偏移。
+        registerIntroWidget(this.addRenderableWidget(Button.builder(Component.literal("←"), btn -> prev())
                 .pos(BACK_BUTTON_MARGIN, BACK_BUTTON_MARGIN)
                 .size(BACK_BUTTON_WIDTH, BACK_BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(Component.literal(
                         position == Position.START ? "跳过引导" : "上一步")))
-                .build());
-
+                .build()), true);
         // 主按钮文案随页面变化：
         //   欢迎页「开始」→ 中间各步统一「继续」→ 结束页「完成」
         Component mainLabel = switch (position) {
@@ -581,28 +670,44 @@ public class GuideScreen extends Screen {
             startY = buttonY - (BUTTON_HEIGHT + BUTTON_GAP);
         }
 
+        // 结束页：「完成」与副按钮「进入 Verity JE 配置页面」左右并排，整组居中。
+        // 主按钮占左半边，于是它的 x 不再是屏幕中线居中。
+        boolean showOpenConfig = position == Position.FINISH;
+        int finishLeftX = showOpenConfig
+                ? this.width / 2 - (FINISH_BUTTON_WIDTH * 2 + BUTTON_GAP) / 2
+                : centerX;
+
         int mainY = showSkip ? startY : buttonY;
 
         // 主按钮用自定义子类：它能在「条件不满足」时画成灰的、悬停给出原因，
         // 同时仍然接收点击（原版的 active=false 会让按钮完全不响应鼠标，
         // 玩家点了没反应、也说不清为什么）
-        this.mainButton = new GuideButton(centerX, mainY, BUTTON_WIDTH, BUTTON_HEIGHT,
-                mainLabel, btn -> next());
-        this.addRenderableWidget(this.mainButton);
+        this.mainButton = new GuideButton(finishLeftX, mainY, showOpenConfig ? FINISH_BUTTON_WIDTH : BUTTON_WIDTH,
+                BUTTON_HEIGHT, mainLabel, btn -> next());
+        // 从下边缘浮出
+        registerIntroWidget(this.addRenderableWidget(this.mainButton), false);
+
+        if (showOpenConfig) {
+            registerIntroWidget(this.addRenderableWidget(Button.builder(
+                            Component.literal("进入Verity JE配置页面").withStyle(ChatFormatting.WHITE),
+                            btn -> openVerityConfig())
+                    .pos(finishLeftX + FINISH_BUTTON_WIDTH + BUTTON_GAP, mainY)
+                    .size(FINISH_BUTTON_WIDTH, BUTTON_HEIGHT).build()), false);
+        }
 
         if (showSkip) {
             // 原版按钮本身就是灰底，这里把文字改成白色
-            this.addRenderableWidget(Button.builder(
+            registerIntroWidget(this.addRenderableWidget(Button.builder(
                             Component.literal("跳过").withStyle(ChatFormatting.WHITE), btn -> skip())
                     .pos(centerX, skipY)
-                    .size(BUTTON_WIDTH, BUTTON_HEIGHT).build());
+                    .size(BUTTON_WIDTH, BUTTON_HEIGHT).build()), false);
         }
 
         // 「导入旧存档」由 Modpack Helper 提供；没装那个模组时这一项连文案都不该出现
         if (showImport) {
-            this.addRenderableWidget(Button.builder(
+            registerIntroWidget(this.addRenderableWidget(Button.builder(
                             Component.literal("导入旧存档").withStyle(ChatFormatting.GRAY), btn -> importLegacy())
-                    .pos(centerX, importY).size(BUTTON_WIDTH, BUTTON_HEIGHT).build());
+                    .pos(centerX, importY).size(BUTTON_WIDTH, BUTTON_HEIGHT).build()), false);
         }
 
         // 第 1 步自己的控件：提供商下拉框、Ollama 入口、自定义 Endpoint 输入框
@@ -630,20 +735,6 @@ public class GuideScreen extends Screen {
             maxReachedStep = Math.max(maxReachedStep, step);
         } else if (position == Position.FINISH) {
             maxReachedStep = GameState.STEPS;
-        }
-
-        // 调试用「+1」：只在 1~5 页显示，每页最多点 DEBUG_CLICK_LIMIT 次。
-        // 位置放在标签行下方右侧，避开进度条本身。
-        if (position == Position.STEP) {
-            int plusX = barRight(this.width) - PLUS_BUTTON_SIZE;
-            int plusY = labelRowY() + Math.round(this.font.lineHeight * TICK_LABEL_SCALE) + 4;
-            Button plus = Button.builder(Component.literal("+1"), btn -> advanceOneSubStep())
-                    .pos(plusX, plusY).size(PLUS_BUTTON_SIZE, PLUS_BUTTON_HEIGHT)
-                    .tooltip(Tooltip.create(Component.literal("调试：进度 +1")))
-                    .build();
-            plus.active = debugClicks < DEBUG_CLICK_LIMIT;
-            this.plusButton = plus;
-            this.addRenderableWidget(plus);
         }
     }
 
@@ -1243,8 +1334,7 @@ public class GuideScreen extends Screen {
     private void renderProviderStep(GuiGraphics graphics, int mouseX, int mouseY) {
         int centerX = this.width / 2;
 
-        graphics.drawCenteredString(this.font, Component.literal(PROVIDER_QUESTION),
-                centerX, providerQuestionY(), COLOR_BODY);
+        centeredText(graphics, Component.literal(PROVIDER_QUESTION), centerX, providerQuestionY(), COLOR_BODY);
 
         renderProviderList(graphics, mouseX, mouseY);
         renderOllamaLink(graphics, mouseX, mouseY);
@@ -1255,8 +1345,7 @@ public class GuideScreen extends Screen {
         }
 
         if (!providerHint.isEmpty()) {
-            graphics.drawCenteredString(this.font, Component.literal(providerHint),
-                    centerX, providerHintY(), providerHintColor);
+            centeredText(graphics, Component.literal(providerHint), centerX, providerHintY(), providerHintColor);
         }
     }
 
@@ -1797,8 +1886,7 @@ public class GuideScreen extends Screen {
      */
     private void renderApiKeyStep(GuiGraphics graphics, int mouseX, int mouseY) {
         int centerX = this.width / 2;
-        graphics.drawCenteredString(this.font, Component.literal(API_KEY_QUESTION),
-                centerX, providerQuestionY(), COLOR_BODY);
+        centeredText(graphics, Component.literal(API_KEY_QUESTION), centerX, providerQuestionY(), COLOR_BODY);
     }
 
     /**
@@ -1845,9 +1933,18 @@ public class GuideScreen extends Screen {
             case WARN -> COLOR_CHECK_WARN;
             case PENDING -> COLOR_CHECK_PENDING;
         };
+
+        // 只有「就地重试」在哪家提供商都成立，才保留成链接；
+        // 剩下两种（新建 API Key / 充值）都是去开放平台，自定义提供商没有那个平台，
+        // 只能显示成一句纯文字建议——见 ApiKeyValidator.Result#textOnly()
+        ApiKeyValidator.Result shown = result;
+        if (result.hasLink() && customMode() && !result.retry()) {
+            shown = result.textOnly();
+        }
+
         drawStatusLine(graphics, apiKeyBoxLeft(), apiKeyStatusY(),
-                apiKeyMark(result), color, result.message(),
-                result.hasLink() ? result.tailText() : null, keyStatusLink);
+                apiKeyMark(shown), color, shown.message(),
+                shown.hasLink() ? shown.tailText() : null, keyStatusLink);
     }
 
     /** 「还没有API Key？[点击此处]获取！」链接。 */
@@ -1861,9 +1958,9 @@ public class GuideScreen extends Screen {
         int x = centerX - (leadW + actionW + tailW) / 2;
         int y = apiKeyRegisterY();
 
-        graphics.drawString(this.font, lead, x, y, COLOR_BODY, false);
-        graphics.drawString(this.font, action, x + leadW, y, COLOR_RETRY_LINK, false);
-        graphics.drawString(this.font, tail, x + leadW + actionW, y, COLOR_BODY, false);
+        text(graphics, lead, x, y, COLOR_BODY);
+        text(graphics, action, x + leadW, y, COLOR_RETRY_LINK);
+        text(graphics, tail, x + leadW + actionW, y, COLOR_BODY);
 
         keyRegisterLink[0] = x + leadW;
         keyRegisterLink[1] = x + leadW + actionW;
@@ -1888,6 +1985,10 @@ public class GuideScreen extends Screen {
         // 只看 provider 分不出是哪一家
         panel.setPresets(apiKeyProviderId(), pickedProvider,
                 ModelPresets.forProvider(apiKeyProviderId(), pickedProvider));
+        // 「自定义」提供商没有可用的预设：把面板钉死在高级模式，
+        // 否则面板会因为 hasPresets() 为空而落到一个既没有预设行、
+        // 也没有切换开关的中间态
+        panel.setAdvancedModeLocked(customProviderForcesAdvanced());
         panel.initWidgets(this::addRenderableWidget,
                 modelTableLeft(), modelTableRight(), modelSearchY());
         // initWidgets 里有 setValue 会回调 responder，但此时表格还没有数据；
@@ -1907,8 +2008,14 @@ public class GuideScreen extends Screen {
      * 「高级模式」勾选框：画在表格右上角外侧。
      * <p>用自绘的方块而不是原版 Checkbox 控件：原版那个带一整行文字与背景，
      * 摆在右上角会把标题那一行挤歪。这里只要一个方块 + 一行字，点击区域另算。
+     * <p>选了「自定义」提供商时不创建这个勾选框：那种情况下只能手填模型标识，
+     * 没有基础模式可选（见 {@link #customProviderForcesAdvanced()}）。
      */
     private void initAdvancedModeCheckbox() {
+        if (customProviderForcesAdvanced()) {
+            this.advancedCheckbox = null;
+            return;
+        }
         this.advancedCheckbox = new AdvancedCheckbox(
                 advancedCheckboxX(), advancedCheckboxY(),
                 () -> modelPanel().isAdvancedMode(),
@@ -1924,6 +2031,17 @@ public class GuideScreen extends Screen {
         ModelTablePanel panel = modelPanel();
         panel.layout(modelTableLeft(), modelTableRight(), modelTableTop(), modelTableBottom(),
                 modelNotesFit() ? modelNotesWidth() : 0);
+    }
+
+    /**
+     * 选了「自定义」提供商时，第 3 步只能用手填模型的高级模式。
+     * <p>理由：自定义提供商没有一个确定的开放平台，我们既拉不到可靠的模型清单，
+     * 也说不出「快速 / 专家」该对应哪个模型标识——那两档预设是按具体厂商的表配的。
+     * 所以这时不给基础模式，也不给切换开关，直接把面板钉在高级模式上，
+     * 让玩家自己填模型 ID。
+     */
+    private boolean customProviderForcesAdvanced() {
+        return customMode();
     }
 
     /** 「高级模式」勾选框的位置：表格右上角外侧、标题右边。 */
@@ -2151,8 +2269,7 @@ public class GuideScreen extends Screen {
      */
     private void renderModelStep(GuiGraphics graphics, int mouseX, int mouseY) {
         int centerX = this.width / 2;
-        graphics.drawCenteredString(this.font, Component.literal(MODEL_QUESTION),
-                centerX, providerQuestionY(), COLOR_BODY);
+        centeredText(graphics, Component.literal(MODEL_QUESTION), centerX, providerQuestionY(), COLOR_BODY);
 
         ModelTablePanel panel = modelPanel();
         panel.layout(modelTableLeft(), modelTableRight(), modelTableTop(), modelTableBottom(),
@@ -2165,9 +2282,7 @@ public class GuideScreen extends Screen {
         // 但基础模式有预设可用，不适用这一套——那种情况走下面的正常渲染。
         if (panel.isEmpty() && !panel.isBasicMode()) {
             panel.setHintAnchorY(providerQuestionY() + this.font.lineHeight + 10);
-            graphics.drawCenteredString(this.font,
-                    Component.literal(MODEL_LIST_MISSING),
-                    centerX, panel.noModelsHintY(), COLOR_CHECK_WARN);
+            centeredText(graphics, Component.literal(MODEL_LIST_MISSING), centerX, panel.noModelsHintY(), COLOR_CHECK_WARN);
             panel.render(graphics, mouseX, mouseY);
             // 「数据为空」时刷新中的提示仍然有用（是在等它回来，还不算失败）
             drawModelNoListStatus(graphics, centerX);
@@ -2199,8 +2314,7 @@ public class GuideScreen extends Screen {
                 return;
             }
         }
-        graphics.drawCenteredString(this.font, Component.literal(text),
-                centerX, modelPanel().noModelsStatusY(), color);
+        centeredText(graphics, Component.literal(text), centerX, modelPanel().noModelsStatusY(), color);
     }
 
     /**
@@ -2224,8 +2338,7 @@ public class GuideScreen extends Screen {
                 return;
             }
         }
-        graphics.drawCenteredString(this.font, Component.literal(text),
-                centerX, modelTableBottom() - this.font.lineHeight - 2, color);
+        centeredText(graphics, Component.literal(text), centerX, modelTableBottom() - this.font.lineHeight - 2, color);
     }
 
     /** 拿不到模型清单时，标题下那行说明。 */
@@ -2427,9 +2540,9 @@ public class GuideScreen extends Screen {
                                 String tail, int[] link) {
         // 图标
         String symbol = mark.symbol();
-        graphics.drawString(this.font, symbol, x, y, color, false);
+        text(graphics, symbol, x, y, color);
         int textX = x + this.font.width(symbol) + CHECK_ICON_GAP;
-        graphics.drawString(this.font, message, textX, y, color, false);
+        text(graphics, message, textX, y, color);
 
         if (tail == null) {
             clearLink(link);
@@ -2439,10 +2552,10 @@ public class GuideScreen extends Screen {
         String space = " ";
         String action = "[点击此处]";
         int afterText = textX + this.font.width(message);
-        graphics.drawString(this.font, space, afterText, y, color, false);
+        text(graphics, space, afterText, y, color);
         int actionX = afterText + this.font.width(space);
-        graphics.drawString(this.font, action, actionX, y, COLOR_RETRY_LINK, false);
-        graphics.drawString(this.font, tail, actionX + this.font.width(action), y, color, false);
+        text(graphics, action, actionX, y, COLOR_RETRY_LINK);
+        text(graphics, tail, actionX + this.font.width(action), y, color);
 
         // 可点区域只覆盖「[点击此处]」本身
         link[0] = actionX;
@@ -2499,17 +2612,17 @@ public class GuideScreen extends Screen {
         int width = right - left;
 
         // 外层容器
-        graphics.fill(left, top, right, bottom, COLOR_LIST_BG);
+        fill(graphics, left, top, right, bottom, COLOR_LIST_BG);
         graphics.renderOutline(left, top, width, bottom - top, COLOR_LIST_BORDER);
 
         // 表头：与项同宽，左列「提供商」、右列「介绍」，中间一条竖线
         int rowsTop = pickerRowsTop();
-        graphics.fill(left + 1, top + 1, right - 1, rowsTop, 0xFF2A2A2A);
+        fill(graphics, left + 1, top + 1, right - 1, rowsTop, 0xFF2A2A2A);
         int headerTextY = top + 1 + (PICKER_HEADER_HEIGHT - this.font.lineHeight) / 2;
-        graphics.drawString(this.font, "提供商", pickerNameX(), headerTextY, 0xFFFFFFFF, false);
-        graphics.drawString(this.font, "介绍", pickerDescX(), headerTextY, 0xFFFFFFFF, false);
+        text(graphics, "提供商", pickerNameX(), headerTextY, 0xFFFFFFFF);
+        text(graphics, "介绍", pickerDescX(), headerTextY, 0xFFFFFFFF);
         // 表头与各块之间的分隔线
-        graphics.fill(left + 1, rowsTop - 1, right - 1, rowsTop, COLOR_LIST_BORDER);
+        fill(graphics, left + 1, rowsTop - 1, right - 1, rowsTop, COLOR_LIST_BORDER);
 
         List<Providers.PickerOption> items = pickerItems();
         int scroll = Math.max(0, Math.min(pickerMaxScroll(), pickerScroll));
@@ -2550,7 +2663,7 @@ public class GuideScreen extends Screen {
                             : 0x55FFAA00)  // 半透明橙/黄共用的暖色
                     : selected ? 0x55336644 : hovered ? 0xFF2E2E2E : COLOR_ITEM_BG;
 
-            graphics.fill(left + 1, rowTop, rowRight, rowBottom, itemBg);
+            fill(graphics, left + 1, rowTop, rowRight, rowBottom, itemBg);
             graphics.renderOutline(left + 1, rowTop, rowRight - left - 1, PICKER_ROW_HEIGHT,
                     itemBorderColor);
 
@@ -2558,7 +2671,7 @@ public class GuideScreen extends Screen {
 
             // 左列：提供商名
             int nameColor = selected ? COLOR_ROW_SELECTED : hovered ? 0xFFFFFFFF : 0xFFDDDDDD;
-            graphics.drawString(this.font, item.label(), pickerNameX(), textY, nameColor, false);
+            text(graphics, item.label(), pickerNameX(), textY, nameColor);
 
             // 右列：介绍。
             // 选中「自定义」时这一行的介绍位置被输入框盖住，这里就不必画了——
@@ -2567,8 +2680,7 @@ public class GuideScreen extends Screen {
                 int descColor = selected ? 0xFFE8E8E8 : hovered ? 0xFFE0E0E0 : 0xFF9A9A9A;
                 // 超出右列宽度就截断加省略号，绝不越出这一块
                 int maxWidth = rowRight - pickerDescX() - 4;
-                graphics.drawString(this.font, trimToWidth(item.desc(), maxWidth),
-                        pickerDescX(), textY, descColor, false);
+                text(graphics, trimToWidth(item.desc(), maxWidth), pickerDescX(), textY, descColor);
             }
         }
         graphics.disableScissor();
@@ -2581,8 +2693,8 @@ public class GuideScreen extends Screen {
             int thumbHeight = pickerScrollThumbHeight(trackHeight);
             int thumbY = trackTop + pickerScrollThumbOffset(trackHeight, thumbHeight, scroll);
             int trackX = pickerScrollTrackX();
-            graphics.fill(trackX, trackTop, trackX + PICKER_SCROLL_WIDTH, bottom - 1, 0xFF3A3A3A);
-            graphics.fill(trackX, thumbY, trackX + PICKER_SCROLL_WIDTH, thumbY + thumbHeight, 0xFFCCCCCC);
+            fill(graphics, trackX, trackTop, trackX + PICKER_SCROLL_WIDTH, bottom - 1, 0xFF3A3A3A);
+            fill(graphics, trackX, thumbY, trackX + PICKER_SCROLL_WIDTH, thumbY + thumbHeight, 0xFFCCCCCC);
         }
     }
 
@@ -2631,9 +2743,9 @@ public class GuideScreen extends Screen {
         int tailW = this.font.width(tail);
         int x = centerX - (leadW + actionW + tailW) / 2;
 
-        graphics.drawString(this.font, lead, x, y, COLOR_NEUTRAL, false);
-        graphics.drawString(this.font, action, x + leadW, y, COLOR_OK, false);
-        graphics.drawString(this.font, tail, x + leadW + actionW, y, COLOR_NEUTRAL, false);
+        text(graphics, lead, x, y, COLOR_NEUTRAL);
+        text(graphics, action, x + leadW, y, COLOR_OK);
+        text(graphics, tail, x + leadW + actionW, y, COLOR_NEUTRAL);
 
         // 记下可点区域，点击与悬停都用它
         this.ollamaLinkLeft = x + leadW;
@@ -2796,16 +2908,80 @@ public class GuideScreen extends Screen {
     }
 
     /**
-     * 结束引导：状态置为 normal，然后回到来处。
-     * <p>从配置界面点进来的就回配置界面，首次启动进来的就直接回游戏。
+     * 结束引导：状态置为 normal，然后回到<b>来处</b>。
+     * <p>从配置界面点进来的（{@code onFinished} 非空）就回配置界面；
+     * 首次启动进来的（{@code onFinished} 为空）回主界面。
+     * <p>「跳过」「完成」都走这里，所以它们的行为是「哪来回哪」，
+     * 不会平白跳到配置界面。
      */
     private void finish() {
+        // 引导结束：把残留的遮罩时间清掉（一次性开关不在这里恢复——
+        // 本次启动已经用过了，之后从任何入口进来都不再播）
+        fadeInStartMs = 0L;
         GameState.finishGuide();
         if (onFinished != null) {
             onFinished.run();
             return;
         }
-        Minecraft.getInstance().setScreen(null);
+        Minecraft.getInstance().setScreen(titleScreenWithFadeIn());
+    }
+
+    /**
+     * 新建一个<b>会淡入</b>的主界面。
+     *
+     * <h3>为什么不能直接 setScreen(null)</h3>
+     * {@code Minecraft.setScreen(null)} 在「没有存档在跑」时会自己造一个主界面：
+     * <pre>
+     *   if (screen == null &amp;&amp; this.level == null) {
+     *       screen = new TitleScreen();     // 无参构造 = fadeIn false
+     *   }
+     * </pre>
+     * 而原版的淡入由 {@code fadeIn} 这个构造参数决定
+     * （{@code TitleScreen(boolean)} 存进字段后，{@code render()} 里
+     * 用 {@code (millis - start) / 1000f} 算淡入系数）。
+     * 启动时 {@code Minecraft} 用的是 {@code new TitleScreen(true)}，所以只有
+     * 启动后第一次能看到淡入；之后任何一次回主菜单走 {@code setScreen(null)}
+     * 拿到的都是不带淡入的那个。
+     *
+     * <p>所以这里干脆自己造一个 {@code new TitleScreen(true)} 传进去：
+     * 引导退出回到主界面时，也能重新看到一次淡入，与启动时一致。
+     * 这样既不需要反射改字段，也不需要拦截界面切换事件
+     * （{@code ScreenEvent.Opening} 在 1.20.1 的 Forge 里根本没有被触发）。
+     *
+     * <p>成本可以忽略：创建筑界面就是建几个按钮，原版自己每次回主菜单也这么干。
+     */
+    private static Screen titleScreenWithFadeIn() {
+        return new net.minecraft.client.gui.screens.TitleScreen(true);
+    }
+
+    /**
+     * 结束页的「进入Verity JE配置页面」：先把引导收尾，再打开配置界面。
+     * <p>必须是玩家<b>主动点这个按钮</b>才会打开配置界面——这是它与
+     * {@link #finish()} 的唯一区别。之前把它实现成「调 finish()，配置界面由
+     * {@code onFinished} 建」，结果首次启动那条路的 {@code onFinished}
+     * 也被设成了「打开配置界面」，于是点「跳过」和点「完成」都会莫名其妙
+     * 跳到配置页。现在两者彻底分开：
+     * <ul>
+     *   <li>{@code finish()} —— 哪来回哪；</li>
+     *   <li>这个方法 —— 无论来处，一律打开配置界面。</li>
+     * </ul>
+     *
+     * <p>收尾动作（{@link GameState#finishGuide()} 与清遮罩）复用 {@link #finish()}
+     * 里那一段：玩家点了这个按钮就算走完了引导，下次启动不该再问「是否继续」。
+     */
+    private void openVerityConfig() {
+        finishAndThen(() -> Minecraft.getInstance().setScreen(buildVerityConfig()));
+    }
+
+    /**
+     * 收尾并把「接下来去哪」交给调用方决定。
+     * <p>不直接复用 {@link #finish()} 是因为它末尾会按 {@code onFinished} 跳转，
+     * 而这里要的是「收尾 + 我自己指定目的地」。
+     */
+    private void finishAndThen(Runnable destination) {
+        fadeInStartMs = 0L;
+        GameState.finishGuide();
+        destination.run();
     }
 
     // ---------- 渲染 ----------
@@ -2880,7 +3056,7 @@ public class GuideScreen extends Screen {
      * <p>做法是「补间」而不是「匀速追赶」：记录起点值、终点值和起始时间，
      * 每帧把 0..1 的时间经缓动曲线映射成 0..1 的位移比例。
      *
-     * <p>这里只管<b>前进 / 后退</b>（翻页、点「+1」、切换提供商）：
+     * <p>这里只管<b>前进 / 后退</b>（翻页、切换提供商）：
      * 曲线是指数缓出，时长 {@link #BAR_MOVE_MS}。
      * 进度条的<b>展开</b>是另一条独立的动画，见 {@link #appearProgress()}。
      */
@@ -2971,6 +3147,93 @@ public class GuideScreen extends Screen {
     }
 
     /**
+     * 入场遮罩的不透明度 0..1；1 是全黑，0 是已经消失。
+     * <p>返回 0 表示本轮不播，调用方直接跳过绘制。
+     * <p><b>曲线选的是 {@code linearOutSlowIn}，不是 {@code easeOutExpo}。</b>
+     * 指数缓出乍看合理，实测 100ms 就掉到 31%、150ms 已接近不可见——
+     * 等于有效淡出只有前 150ms，后面是黑幕「啪」地消失。
+     * LinearOutSlowIn 是 Material 的标准进场曲线，前段平缓、后段收敛，
+     * 整段都看得见在散开，更接近视频淡出。
+     */
+    private float fadeInAlpha() {
+        // 首帧才开始计时：init() 与真正渲染之间可能隔一秒多，
+        // 提前计时会让动画在看不见的时候就播完（见 fadePending 的注释）。
+        if (fadePending) {
+            fadePending = false;
+            fadeInStartMs = System.currentTimeMillis();
+        }
+        float alpha = fadeAlphaAt(fadeInStartMs);
+        if (alpha <= 0.0f && isFadeFinished(fadeInStartMs)) {
+            // 播完清掉，之后每帧都走早退，不再算时间。
+            //
+            // 清零前必须把登记过的控件放回基准位置：applyIntroOffsets()
+            // 见到 fadeInStartMs == 0 就提前返回，若控件还停在偏移处，
+            // 就会永远歪着——按钮停在屏幕外、或者「←」错位在左边。
+            restoreIntroBase();
+            fadeInStartMs = 0L;
+        }
+        return alpha;
+    }
+
+    /** 本界面用的入场遮罩；起点取 {@link #fadeInStartMs}。 */
+    private void renderFadeInMask(GuiGraphics graphics) {
+        renderFadeInMask(graphics, this, fadeInStartMs);
+    }
+
+    /**
+     * 画一层盖住整个屏幕的黑幕。供其它界面复用（{@code ResumePrompt} 的确认框）。
+     *
+     * <h3>已知限制：盖得住背景与控件底纹，盖不住文字</h3>
+     * 文字走 {@code RenderType.text*()}，黑幕走 {@code RenderType.gui()}，
+     * 两者在 {@code MultiBufferSource.BufferSource} 里是两个独立批次，
+     * 而 {@code endBatch()} 按内部 HashMap 的 keySet 顺序提交——
+     * 这个顺序由 RenderType 的 hash 决定，与绘制先后无关。
+     *
+     * <h3>为什么「整体着色」这条路也走不通</h3>
+     * 试过用 {@code RenderSystem.setShaderColor(1,1,1,alpha)} 包住整帧，
+     * 期望方块与文字一起变暗。日志证明数值完全正确
+     * （overlay 从 0.9999 平滑降到 0.44），但画面上<b>毫无变化</b>。
+     * 原因是文字颜色被<b>烘焙进顶点</b>：{@code BakedGlyph.render(...)} 直接
+     * 接收一个 {@code int} 颜色参数写进顶点数据，不读 shader 的 ColorModulator。
+     * 所以 setShaderColor 对文字无效。
+     *
+     * <p><b>试过但都无效的做法</b>（避免以后重复踩）：
+     * <ul>
+     *   <li>{@code fill} 后加 {@code flush()}；</li>
+     *   <li>{@code flush} → {@code fill} → {@code flush} 两段式；</li>
+     *   <li>直接往 {@code gui()} 批次写顶点；</li>
+     *   <li>手动 {@code endBatch(RenderType.text(...))} 先提交文字再提交 gui()；</li>
+     *   <li>{@code RenderSystem.setShaderColor} 整体着色。</li>
+     * </ul>
+     *
+     * <p>结论：要让文字也淡化，只能逐个改文字的绘制方式（把 alpha 乘进每个
+     * drawString 的颜色里），改动面覆盖整个界面，暂不做。
+     * 当前保持最简实现：背景与控件底纹能被压暗，淡出观感基本成立。
+     */
+    static boolean renderFadeInMask(GuiGraphics graphics, net.minecraft.client.gui.screens.Screen screen,
+                                    long startMs) {
+        float overlay = fadeAlphaAt(startMs);
+        if (overlay <= 0.0f) return isFadeFinished(startMs);
+        int a = Math.round(overlay * 255.0f);
+        if (a <= 0) return true;
+        graphics.fill(0, 0, screen.width, screen.height, a << 24);
+        return false;
+    }
+
+    /** 给定起始时间，算出当前不透明度（0 表示没有遮罩应该显示）。 */
+    static float fadeAlphaAt(long startMs) {
+        if (startMs == 0L) return 0.0f;
+        long elapsed = System.currentTimeMillis() - startMs;
+        if (elapsed >= FADE_IN_MS) return 0.0f;
+        return 1.0f - linearOutSlowIn(elapsed / (float) FADE_IN_MS);
+    }
+
+    /** 动画是不是已经播完。 */
+    private static boolean isFadeFinished(long startMs) {
+        return startMs != 0L && System.currentTimeMillis() - startMs >= FADE_IN_MS;
+    }
+
+    /**
      * 出现动画的进度 0..1：点「开始」后底槽从左侧拉出。
      * <p>用 {@code LinearOutSlowIn} + 1000ms，与绿条的推进（指数缓出 600ms）各自独立。
      * <p>若起始时间尚未设置（正常不会发生），就地补一个，避免进度条永远不出现。
@@ -2987,12 +3250,12 @@ public class GuideScreen extends Screen {
     /**
      * 绘制进度条整体：底槽、绿色填充、步骤细条与标签。
      *
-     * <p>布局：15 份 = 5 步 × 3 份。5 个步骤细条画在每步的<b>起点</b>，
-     * 即第 0、3、6、9、12 份的边界；最后一步走完时绿条贴到最右端。
+     * <p>布局：9 份 = 3 步 × 3 份。3 个步骤细条画在每步的<b>起点</b>，
+     * 即第 0、3、6 份的边界；最后一步走完时绿条贴到最右端。
      *
      * <p><b>动画：</b>绿条长度由 {@link #shownSubSteps} 决定，它是一个
      * 跨页面存活的静态值，每帧向 {@link #targetSubSteps()} 靠近，
-     * 所以翻页与点「+1」都是平滑推进而不是瞬间跳变。
+     * 所以翻页都是平滑推进而不是瞬间跳变。
      */
     private void renderBar(GuiGraphics graphics) {
         if (!barExpanded) return;
@@ -3008,6 +3271,8 @@ public class GuideScreen extends Screen {
         if (appear <= 0.0f) return;
         int visibleWidth = Math.round(fullWidth * appear);
 
+        // 进度条整块属于「步骤指示」，按需求<b>不参与淡化</b>：
+        // 下面一律用 graphics 的原始调用，不走带 alpha 的 fill()/drawScaled()。
         // 1. 底槽：深灰，按出现进度铺开
         graphics.fill(left, y, left + visibleWidth, y + BAR_HEIGHT, COLOR_TRACK);
 
@@ -3029,7 +3294,7 @@ public class GuideScreen extends Screen {
             graphics.fill(tickX, tickTop, tickX + TICK_WIDTH, tickTop + TICK_HEIGHT, color);
 
             // 标签：与「2/5」同一基线、同一字号，左边缘对齐细条
-            drawScaled(graphics, tickLabel(i), tickX, labelRowY(), TICK_LABEL_SCALE, color);
+            drawScaledSolid(graphics, tickLabel(i), tickX, labelRowY(), TICK_LABEL_SCALE, color);
         }
 
         // 4. 「完成」标记：进度条最右端，表示整轮引导的终点
@@ -3041,28 +3306,245 @@ public class GuideScreen extends Screen {
             // 标签右对齐到进度条末端，避免文字超出屏幕
             String label = "完成";
             int labelWidth = Math.round(this.font.width(label) * TICK_LABEL_SCALE);
-            drawScaled(graphics, label, fx - labelWidth, labelRowY(), TICK_LABEL_SCALE, fColor);
+            drawScaledSolid(graphics, label, fx - labelWidth, labelRowY(), TICK_LABEL_SCALE, fColor);
         }
     }
 
     /** 在标签行下方画一条金色细线，表示这一段可点。 */
     private void drawHoverUnderline(GuiGraphics graphics, int x0, int x1) {
         int lineY = labelRowY() + Math.round(this.font.lineHeight * TICK_LABEL_SCALE) + 1;
-        graphics.fill(x0, lineY, x1, lineY + 1, COLOR_DONE);
+        fill(graphics, x0, lineY, x1, lineY + 1, COLOR_DONE);
     }
 
     /** 以左上角为基准缩放绘制一段文字。 */
-    private void drawScaled(GuiGraphics graphics, String text,
+    private void drawScaled(GuiGraphics graphics, String content,
                             int x, int y, float scale, int color) {
         graphics.pose().pushPose();
         graphics.pose().translate(x, y, 0);
         graphics.pose().scale(scale, scale, 1.0f);
-        graphics.drawString(this.font, text, 0, 0, color, false);
+        text(graphics, content, 0, 0, color);
+        graphics.pose().popPose();
+    }
+
+    // ================= 入场淡入：内容自身按 alpha 绘制 =================
+    //
+    // 为什么逐个乘 alpha，而不是盖黑幕或整体着色：
+    //   - 盖黑幕（fill）走 gui() 批次，文字走 text() 批次，
+    //     两者提交顺序由 HashMap 决定，黑幕压不住文字；
+    //   - RenderSystem.setShaderColor 是全局乘数，但文字颜色被烘焙进顶点
+    //     （BakedGlyph.render 直接收 int 颜色），所以对文字无效。
+    // 结论：只有把 alpha 乘进每个绘制调用自己的颜色里才可靠。
+    // 下面这几个封装就是统一入口，绘制尽量都走它们。
+
+    /**
+     * 本帧缓存的淡入保留比例，{@code NaN} 表示本帧还没算过。
+     * <p><b>为什么需要缓存：</b>每次 {@link #faded(int)} 都会走一遍
+     * {@code fadeRetained()} → {@code fadeInAlpha()}，而后者要取
+     * {@code System.currentTimeMillis()} 并做分支判断。一次渲染里
+     * 有几十个颜色要乘 alpha（正文、按钮标签、进度条、注解……），
+     * 每帧就会重复几十次相同的计算，纯属浪费。
+     */
+    private float fadeRetainedCache = Float.NaN;
+
+    /** 本帧的淡入不透明度：0 = 全透明（刚出现），1 = 完全不透明（播完）。 */
+    private float fadeRetained() {
+        if (Float.isNaN(fadeRetainedCache)) {
+            fadeRetainedCache = 1.0f - fadeInAlpha();
+        }
+        return fadeRetainedCache;
+    }
+
+    // ---------- 入场位移：按钮「丝滑浮出」 ----------
+    //
+    // 淡入改动只覆盖了本类自己画的文字与方块。原版 Button 的底纹与文字
+    // 由父类 ButtonRenderer 绘制，改不了它的 alpha；所以按钮改用<b>位移</b>
+    // 参与入场：屏幕下方的按钮从下边缘浮上来，左上角的「←」从左边缘滑进来。
+
+    /**
+     * 中部按钮的起始位移量（像素，GUI 坐标）。
+     * <p>取一个足够大的值，让按钮一开始<b>整个在屏幕下沿之外</b>，
+     * 而不是只从正文下沿往上挪一点（28px 时看着就像从正文底部冒出来）。
+     * 按钮本身在 {@code height - 40} 处，再往下 60 就完全出屏了。
+     */
+    private static final float RISE_DISTANCE = 62.0f;
+    /** 左上角按钮从左边缘滑入的原始位移量。 */
+    private static final float SLIDE_DISTANCE = 30.0f;
+
+    // ---------- 缓动 ----------
+
+    /**
+     * 带轻微回弹的缓出（easeOutBack），用于入场位移。
+     *
+     * <p>公式 {@code 1 + c3*(t-1)^3 + c1*(t-1)^2}，其中
+     * {@code c1 = 1.70158}、{@code c3 = c1 + 1}。
+     * 它在 {@code t} 接近 1 时会<b>略微冲过 1</b>（最大约 1.1），再回落到 1，
+     * 这就是「弹一下」的来源。
+     *
+     * <h3>为什么不用 fadeInAlpha 那条 linearOutSlowIn</h3>
+     * 那条是单调的，只减速不超调，做不出回弹。两者分工：
+     * <ul>
+     *   <li>文字的 alpha 用 {@code linearOutSlowIn}——透明度不该冲过 1（会闪）；</li>
+     *   <li>按钮的位移用 {@code easeOutBack}——位置可以轻微过冲再回来。</li>
+     * </ul>
+     *
+     * @param t 0..1 的时间进度
+     * @return 位移完成度，峰值略大于 1
+     */
+    static float easeOutBack(float t) {
+        if (t <= 0.0f) return 0.0f;
+        if (t >= 1.0f) return 1.0f;
+        final float c1 = 1.70158f;
+        final float c3 = c1 + 1.0f;
+        float u = t - 1.0f;
+        return 1.0f + c3 * u * u * u + c1 * u * u;
+    }
+
+    /**
+     * 入场位移的时长，比文字淡入短。
+     *
+     * <h3>为什么位移要更短</h3>
+     * 与文字共用 {@link #FADE_IN_MS}（1000ms）时，按钮在 500ms 之后每帧
+     * 只挪不到 0.5px，要持续 500 多毫秒——低于肉眼能分辨的位移量，
+     * 看起来就是「动画卡住了半秒」，其实是缓动尾部太缓。
+     * 实测（60fps 逐帧）：连续 32 帧位移 < 0.5px。
+     *
+     * <p>600ms 能让整个回弹在大多数人的耐心范围内收完，尾部也不至于
+     * 拖出「静止」的错觉。文字仍用 1000ms，两者由不同进度驱动。
+     */
+    private static final long INTRO_MOVE_MS = 600L;
+    /**
+     * 本帧入场位移的原始时间进度 0..1（未经缓动）。
+     * <p>起点与文字淡入共用 {@link #fadeInStartMs}，但时长用
+     * {@link #INTRO_MOVE_MS}——位移比淡入先结束。
+     */
+    private float introTimeProgress() {
+        if (fadeInStartMs == 0L) return 1.0f;      // 没有正在播的入场 → 直接就位
+        long elapsed = System.currentTimeMillis() - fadeInStartMs;
+        if (elapsed >= INTRO_MOVE_MS) return 1.0f;
+        if (elapsed <= 0L) return 0.0f;
+        return elapsed / (float) INTRO_MOVE_MS;
+    }
+
+    /**
+     * 中部按钮的纵向位移（未就位时在下方，就位为 0）。
+     *
+     * <h3>符号：MC 的 y 轴向下增大</h3>
+     * 要让按钮从<b>屏幕下边缘外</b>往上浮，起点必须比最终位置<b>更靠下</b>，
+     * 也就是 {@code y} 更大。所以未就位时返回<b>正</b>偏移。
+     * 上一版写成了负值，等于一开始把按钮挪到上方再往下滑，
+     * 观感就是「从上面掉下来」——方向整个反了。
+     *
+     * <p>回弹阶段 {@code e} 略大于 1，{@code (1-e)} 为负，
+     * 于是按钮会略微越过目标位置（再往上一点）然后落回，正是要的效果。
+     */
+    private int riseOffset() {
+        float e = easeOutBack(introTimeProgress());
+        return Math.round((1.0f - e) * RISE_DISTANCE);
+    }
+
+    /** 左上角元素当前的纵向/横向位移；x 轴向右为正，未就位时在左侧（负）。 */
+    private int slideOffset() {
+        float e = easeOutBack(introTimeProgress());
+        return -Math.round((1.0f - e) * SLIDE_DISTANCE);
+    }
+
+    /**
+     * 以左上角为基准缩放绘制一段文字，<b>不参与淡入</b>。
+     * <p>给标题、页码、进度条标签这类「步骤指示」用：它们要一直清晰地告诉
+     * 玩家「现在在第几步」，跟着入场一起淡掉反而丢了信息。
+     */
+    private void drawScaledSolid(GuiGraphics graphics, String content,
+                                 int x, int y, float scale, int color) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, y, 0);
+        graphics.pose().scale(scale, scale, 1.0f);
+        graphics.drawString(this.font, content, 0, 0, color, false);
         graphics.pose().popPose();
     }
 
     /**
-     * 当前应该显示的份数（0..15），即动画的<b>目标值</b>。
+     * 登记一个参与入场位移的控件，记下它布局上的最终位置。
+     *
+     * @param widget 已经设好最终 pos 的控件
+     * @param slide  {@code true} 从左边缘滑入（左上角「←」）；
+     *               {@code false} 从下边缘浮出（屏幕下方的按钮）
+     */
+    private <T extends net.minecraft.client.gui.components.AbstractWidget> T registerIntroWidget(
+            T widget, boolean slide) {
+        if (widget != null) {
+            introBase.put(widget, new int[]{widget.getX(), widget.getY(), slide ? 1 : 0});
+        }
+        return widget;
+    }
+
+    /** 把所有登记的控件放回布局的基准位置（入场结束时调用一次）。 */
+    private void restoreIntroBase() {
+        if (introBase.isEmpty()) return;
+        for (var e : introBase.entrySet()) {
+            int[] base = e.getValue();
+            e.getKey().setX(base[0]);
+            e.getKey().setY(base[1]);
+        }
+    }
+
+    /**
+     * 每帧把入场偏移施加到登记的控件上。
+     * <p>偏移是「绝对」的：每次都用基准位置重新算，绝不在当前位置上累加，
+     * 否则一帧一帧会飘走。
+     * <p>入场播完后所有偏移都是 0，等于把控件放回基准位置，可以放心每帧调用。
+     */
+    private void applyIntroOffsets() {
+        if (introBase.isEmpty()) return;
+        // 入场已经播完：偏移恒为 0，且控件上一帧就被放回了基准位置。
+        // 直接返回，省掉每帧两次取时间 + 两次缓动计算。
+        if (fadeInStartMs == 0L) return;
+        int rise = riseOffset();
+        int slide = slideOffset();
+        for (var e : introBase.entrySet()) {
+            var widget = e.getKey();
+            int[] base = e.getValue();
+            widget.setX(base[0] + (base[2] == 1 ? slide : 0));
+            widget.setY(base[1] + (base[2] == 1 ? 0 : rise));
+        }
+    }
+
+    /** 把当前淡入进度乘进一个 ARGB 颜色。 */
+    private int faded(int color) {
+        float retained = fadeRetained();
+        if (retained >= 1.0f) return color;
+        int a = (color >>> 24) & 0xFF;
+        if (a == 0) a = 0xFF;                       // 0xRRGGBB 这种省略 alpha 的写法按不透明处理
+        int na = Math.round(a * Math.max(0.0f, retained));
+        return (na << 24) | (color & 0x00FFFFFF);
+    }
+
+    /** 画字符串，颜色随淡入变淡。 */
+    private int text(GuiGraphics graphics, String s, int x, int y, int color) {
+        return graphics.drawString(this.font, s, x, y, faded(color), false);
+    }
+
+    /** 画 Component，颜色随淡入变淡。 */
+    private int text(GuiGraphics graphics, Component c, int x, int y, int color) {
+        return graphics.drawString(this.font, c, x, y, faded(color));
+    }
+
+    /** 画居中字符串，颜色随淡入变淡。 */
+    private void centeredText(GuiGraphics graphics, Component c, int x, int y, int color) {
+        graphics.drawCenteredString(this.font, c, x, y, faded(color));
+    }
+
+    /** 画居中的富文本行（欢迎页折行后的每一段），颜色随淡入变淡。 */
+    private void centeredText(GuiGraphics graphics, FormattedCharSequence line, int x, int y, int color) {
+        graphics.drawCenteredString(this.font, line, x, y, faded(color));
+    }
+
+    /** 画实心矩形，颜色随淡入变淡。 */
+    private void fill(GuiGraphics graphics, int x1, int y1, int x2, int y2, int color) {
+        graphics.fill(x1, y1, x2, y2, faded(color));
+    }
+
+    /**
+     * 当前应该显示的份数（0..9），即动画的<b>目标值</b>。
      * <p>实际绘制用的是 {@link #shownSubSteps}，它逐帧向这里靠近。
      */
     private int targetSubSteps() {
@@ -3071,8 +3553,7 @@ public class GuideScreen extends Screen {
             case STEP -> (step - 1) * SUB_STEPS
                     + (step == STEP_PROVIDER ? providerStepSubSteps()
                     : step == STEP_API_KEY ? apiKeyStepSubSteps()
-                    : step == STEP_MODEL ? modelStepSubSteps()
-                    : subStepProgress);
+                    : modelStepSubSteps());
             case FINISH -> GameState.STEPS * SUB_STEPS;
         };
         int total = GameState.STEPS * SUB_STEPS;
@@ -3122,7 +3603,7 @@ public class GuideScreen extends Screen {
      *   <li>没到过 → 淡灰。</li>
      * </ul>
      * <p>用 {@link #maxReachedStep} 而不是「第几步之前」判断：
-     * 玩家点金色细条回到第 2 步后，第 3~5 步仍然是到达过的，不该褪回灰色。
+     * 玩家点金色细条回到第 2 步后，第 3 步仍然是到达过的，不该褪回灰色。
      */
     private int tickColor(int index) {
         int stepNo = index + 1;
@@ -3192,7 +3673,8 @@ public class GuideScreen extends Screen {
 
     /**
      * 第 {@code index} 个步骤（0 起算）在进度条上的标签文字。
-     * <p>前三步都有真实内容，用各自的主题名；后面的步骤还是占位，继续显示「第 x 步」。
+     * <p>每一步都有真实内容，用各自的主题名；将来加了还没填内容的新步骤，
+     * 会落到最后的兜底分支继续显示「第 x 步」。
      */
     private static String tickLabel(int index) {
         if (index + 1 == STEP_PROVIDER) return "选择提供商";
@@ -3202,30 +3684,10 @@ public class GuideScreen extends Screen {
     }
 
     /**
-     * 调试用：进度 +1 份。
-     * <p>每页最多点 {@link #DEBUG_CLICK_LIMIT} 次；点满该步的
-     * {@link #SUB_STEPS} 份就自动进入下一页。
-     * <p>不重建整个界面（那会重播展开动画、重写状态文件），
-     * 只就地刷新「+1」按钮的可用性与进度条。
+     * 兜底正文。
+     * <p>欢迎页、三步、结束页现在都有各自专属的绘制，这个方法只剩「将来新加的、
+     * 还没填内容的步骤」会用到——那时它会显示「这是引导教程第 x 步」。
      */
-    private void advanceOneSubStep() {
-        if (debugClicks >= DEBUG_CLICK_LIMIT) return;
-        debugClicks++;
-        subStepProgress++;
-
-        if (subStepProgress >= SUB_STEPS) {
-            // 这一步已经走满，自动翻到下一页
-            next();
-            return;
-        }
-
-        // 用满次数后把按钮置灰，避免继续点
-        if (debugClicks >= DEBUG_CLICK_LIMIT && plusButton != null) {
-            plusButton.active = false;
-        }
-    }
-
-    /** 正文文字（演示版占位；第 1 步另有自己的渲染）。 */
     private String bodyText() {
         return switch (position) {
             case START -> "";
@@ -3325,8 +3787,98 @@ public class GuideScreen extends Screen {
         int y = Math.max(top, top + (bottom - top - blockHeight) / 2);
 
         for (int i = 0; i < rows.size(); i++) {
-            graphics.drawCenteredString(this.font, rows.get(i), centerX, y, colors.get(i));
+            centeredText(graphics, rows.get(i), centerX, y, colors.get(i));
             y += this.font.lineHeight + TEXT_LINE_GAP;
+        }
+    }
+
+    /** 结束页上两个「[点击此处]」式的链接区域，由 {@link #renderFinishText} 每帧重算。 */
+    private int[] sponsorLink = new int[4];
+    private int[] repoLink = new int[4];
+
+    /** 结束页链接的地址。 */
+    private static final String REPO_URL = "https://github.com/CreeperBoy-CB/VerityPlus";
+
+    /**
+     * 结束页的一行字：分段上色的富文本。
+     * <p>整行居中，但其中若干段要单独上色并且可点（「[点击此处]」「[我的Github仓库]」），
+     * 所以按段存、由 {@link #renderFinishText} 依次画出来。
+     *
+     * @param segments 按顺序画的分段
+     * @param linkHit  该行可点的那一段的下标；{@code -1} 表示整行都不可点
+     * @param linkSlot 这一行的可点区域写到哪个数组里（{@link #sponsorLink} / {@link #repoLink}）
+     */
+    private record FinishLine(List<FinishSegment> segments, int linkHit, int[] linkSlot) {}
+
+    /** 结束页一行里的一段文字。 */
+    private record FinishSegment(String text, int color, boolean clickable) {}
+
+    /** 结束页正文：金色主标题 + 一行白色说明 + 两行灰色的赞助/仓库邀请。 */
+    private List<FinishLine> finishBodyLines() {
+        List<FinishLine> lines = new ArrayList<>();
+        lines.add(new FinishLine(List.of(
+                new FinishSegment("您已完成配置，现在可以与 Verity 游玩了！", COLOR_HEADING, false)),
+                -1, null));
+        lines.add(new FinishLine(List.of(
+                new FinishSegment("点击下方“进入Verity JE配置页面”可以调整更多选项", COLOR_BODY, false)),
+                -1, null));
+        lines.add(new FinishLine(List.of(
+                new FinishSegment("如果你觉得这个引导很不错，可以", COLOR_HINT, false),
+                new FinishSegment("[点击此处]", COLOR_RETRY_LINK, true),
+                new FinishSegment("赞助作者CB2495", COLOR_HINT, false)),
+                1, sponsorLink));
+        lines.add(new FinishLine(List.of(
+                new FinishSegment("当然，也欢迎你来到", COLOR_HINT, false),
+                new FinishSegment("[我的Github仓库]", COLOR_RETRY_LINK, true),
+                new FinishSegment("点个Star！（免费！）", COLOR_HINT, false)),
+                1, repoLink));
+        return lines;
+    }
+
+    /**
+     * 画结束页正文，整块在「标题行下方 ~ 按钮行上方」这段空白里垂直居中。
+     * <p>与欢迎页不同，这里的几行是<b>固定短句</b>、不折行也不缩字号：
+     * 折行会让金句断在半句话上，缩字号会让结束页的字比引导其它页小一号。
+     * 四行最宽约 261px，按原版字体度量要到 GUI 宽 341px 以下才可能放不下，
+     * 那种窗口下超出的部分直接裁掉——比缩小字号更可接受。
+     */
+    private void renderFinishText(GuiGraphics graphics) {
+        List<FinishLine> lines = finishBodyLines();
+        int lineStep = this.font.lineHeight + TEXT_LINE_GAP;
+        int lineHeight = this.font.lineHeight;
+
+        int blockHeight = lines.size() * lineHeight + (lines.size() - 1) * TEXT_LINE_GAP;
+
+        int top = titleRowY() + this.font.lineHeight + 16;
+        // 下边界：结束页的按钮行是并排的一行，比欢迎页少两行
+        int bottom = this.height - BUTTON_BOTTOM_MARGIN;
+        int y = Math.max(top, top + (bottom - top - blockHeight) / 2);
+
+        int centerX = this.width / 2;
+
+        for (FinishLine line : lines) {
+            int lineWidth = 0;
+            for (FinishSegment segment : line.segments()) lineWidth += this.font.width(segment.text());
+            int x = centerX - lineWidth / 2;
+
+            int cursor = x;
+            int[] hitBox = line.linkSlot();
+            if (hitBox != null) clearLink(hitBox);
+            for (int i = 0; i < line.segments().size(); i++) {
+                FinishSegment segment = line.segments().get(i);
+                text(graphics, segment.text(), cursor, y, segment.color());
+                int next = cursor + this.font.width(segment.text());
+                if (i == line.linkHit() && hitBox != null) {
+                    // 可点区域只覆盖那一段；坐标已经是屏幕坐标，不需要换算
+                    hitBox[0] = cursor;
+                    hitBox[1] = next;
+                    hitBox[2] = y;
+                    hitBox[3] = y + lineHeight;
+                }
+                cursor = next;
+            }
+
+            y += lineStep;
         }
     }
 
@@ -3341,17 +3893,31 @@ public class GuideScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // 每帧开始清掉上一帧缓存的淡入比例，本帧第一次用到时再重算。
+        fadeRetainedCache = Float.NaN;
+
+        // 先把淡入的不透明度算一次：fadeInAlpha 负责「首帧才开始计时」，
+        // 不能等到最后才调，否则第一帧会被跳过。
+        fadeInAlpha();
+        // 输入框的边框是控件自己画的，拿不到本类的 faded()，通过静态字段传过去
+        GreenBorderedEditBox.setFadeRetained(fadeRetained());
+        // 中部按钮从下边缘浮出、左上角「←」从左边缘滑入。
+        // 必须在 super.render 之前施加，否则这一帧控件已经按旧位置画完了。
+        applyIntroOffsets();
+
         this.renderBackground(graphics);
 
         int centerX = this.width / 2;
 
-        // 标题与「←」按钮同一行，左边缘对齐到按钮右侧
+        // 标题与「←」按钮同一行，左边缘对齐到按钮右侧。
+        // 标题与下方进度条属于「步骤指示」，按需求<b>不参与淡化</b>：
+        // 直接调 graphics，而不是走带 alpha 的 text()。
         int titleX = titleLeft();
         int titleY = titleRowY();
         graphics.drawString(this.font, this.title, titleX, titleY, 0xFFFFFF, false);
 
-        // 「2/5」与细条标签同一行、同一字号，左边缘对齐标题
-        drawScaled(graphics, progressText(), titleX, labelRowY(),
+        // 「2/5」与细条标签同一行、同一字号，左边缘对齐标题（同样不淡化）
+        drawScaledSolid(graphics, progressText(), titleX, labelRowY(),
                 TICK_LABEL_SCALE, PROGRESS_COLOR);
 
         // 进度条：与标题同一行，紧跟在标题文字后面
@@ -3390,9 +3956,10 @@ public class GuideScreen extends Screen {
             renderApiKeyStep(graphics, mouseX, mouseY);
         } else if (position == Position.STEP && step == STEP_MODEL) {
             renderModelStep(graphics, mouseX, mouseY);
+        } else if (position == Position.FINISH) {
+            renderFinishText(graphics);
         } else {
-            graphics.drawCenteredString(this.font, Component.literal(bodyText()),
-                    centerX, this.height / 2 - 20, COLOR_HEADING);
+            centeredText(graphics, Component.literal(bodyText()), centerX, this.height / 2 - 20, COLOR_HEADING);
         }
 
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -3407,9 +3974,12 @@ public class GuideScreen extends Screen {
         }
         // 「高级模式」的文字在控件之后补画，理由见 AdvancedCheckbox 的类注释
         if (position == Position.STEP && step == STEP_MODEL && advancedCheckbox != null) {
-            advancedCheckbox.draw(graphics, mouseX, mouseY);
-            advancedCheckbox.drawLabel(this.font, graphics);
+            advancedCheckbox.draw(graphics, mouseX, mouseY, fadeRetained());
+            advancedCheckbox.drawLabel(this.font, graphics, fadeRetained());
         }
+
+        // 这里不再画黑幕：本页所有内容（文字、方块、边框）都已经按 fadeRetained()
+        // 自己的 alpha 淡入，再叠一层黑幕等于把淡入做两遍。
     }
 
     /**
@@ -3501,7 +4071,7 @@ public class GuideScreen extends Screen {
      * 点击进度条上「到达过」的金色标记可跳回去：步骤跳回那一步，
      * 末端的「完成」跳到结束页。
      * <p>先判断自己接不接这个点击，再交给控件处理，
-     * 避免和「+1」等按钮抢事件（它们在进度条下方，纵向范围不重叠）。
+     * 避免和主按钮、返回按钮抢事件。
      */
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -3556,6 +4126,18 @@ public class GuideScreen extends Screen {
                         // 去过开放平台了：进度 +1（之后 Key 一旦变绿就升到 +2）
                         registerLinkOpened = true;
                     }
+                    return true;
+                }
+            }
+
+            // 结束页的两个链接也是自绘的
+            if (position == Position.FINISH) {
+                if (linkHit(sponsorLink, mouseX, mouseY)) {
+                    Minecraft.getInstance().setScreen(new SponsorScreen(this));
+                    return true;
+                }
+                if (linkHit(repoLink, mouseX, mouseY)) {
+                    openUrl(REPO_URL);
                     return true;
                 }
             }
@@ -3798,39 +4380,65 @@ public class GuideScreen extends Screen {
             this.setter = setter;
         }
 
-        /** 画方框与勾。 */
-        void draw(GuiGraphics graphics, int mouseX, int mouseY) {
+        /**
+         * 画方框与勾。
+         *
+         * @param retained 入场淡入的保留比例 0..1；1 表示不淡化。
+         *                 这个类是 static 的，拿不到外层的 faded()，
+         *                 所以由调用方把比例传进来，内部统一乘进颜色。
+         */
+        void draw(GuiGraphics graphics, int mouseX, int mouseY, float retained) {
             boolean on = getter.getAsBoolean();
             boolean hovered = mouseX >= x && mouseX < x + TOTAL_WIDTH
                     && mouseY >= y && mouseY < y + BOX;
 
             int boxColor = hovered ? 0xFFFFFFFF : 0xFFAAAAAA;
-            graphics.fill(x, y, x + BOX, y + BOX, 0xFF1E1E1E);
+            box(graphics, x, y, x + BOX, y + BOX, 0xFF1E1E1E, retained);
             // 描边
-            graphics.fill(x, y, x + BOX, y + 1, boxColor);
-            graphics.fill(x, y + BOX - 1, x + BOX, y + BOX, boxColor);
-            graphics.fill(x, y, x + 1, y + BOX, boxColor);
-            graphics.fill(x + BOX - 1, y, x + BOX, y + BOX, boxColor);
+            box(graphics, x, y, x + BOX, y + 1, boxColor, retained);
+            box(graphics, x, y + BOX - 1, x + BOX, y + BOX, boxColor, retained);
+            box(graphics, x, y, x + 1, y + BOX, boxColor, retained);
+            box(graphics, x + BOX - 1, y, x + BOX, y + BOX, boxColor, retained);
 
             if (on) {
                 // 勾：两条斜线，用 fill 拼，不依赖字体里有没有 ✓
                 for (int i = 0; i < 3; i++) {
-                    graphics.fill(x + 3 + i, y + 5 + i, x + 4 + i, y + 6 + i,
-                            GuideScreen.COLOR_CHECK_OK);
+                    box(graphics, x + 3 + i, y + 5 + i, x + 4 + i, y + 6 + i,
+                            GuideScreen.COLOR_CHECK_OK, retained);
                 }
                 for (int i = 0; i < 5; i++) {
-                    graphics.fill(x + 5 + i, y + 7 - i, x + 6 + i, y + 8 - i,
-                            GuideScreen.COLOR_CHECK_OK);
+                    box(graphics, x + 5 + i, y + 7 - i, x + 6 + i, y + 8 - i,
+                            GuideScreen.COLOR_CHECK_OK, retained);
                 }
             }
         }
 
-        /** 文字单独补画（理由见类注释）。 */
-        void drawLabel(net.minecraft.client.gui.Font font, GuiGraphics graphics) {
+        /** 按淡入比例画一个实心矩形（这个类是 static，所以要自己乘 alpha）。 */
+        private static void box(GuiGraphics graphics, int x1, int y1, int x2, int y2,
+                                int color, float retained) {
+            if (retained >= 1.0f) {
+                graphics.fill(x1, y1, x2, y2, color);
+                return;
+            }
+            int a = (color >>> 24) & 0xFF;
+            if (a == 0) a = 0xFF;
+            int na = Math.round(a * Math.max(0.0f, retained));
+            graphics.fill(x1, y1, x2, y2, (na << 24) | (color & 0x00FFFFFF));
+        }
+
+        /**
+         * 文字单独补画（理由见类注释）。
+         *
+         * @param retained 淡入保留比例，同 {@link #draw}
+         */
+        void drawLabel(net.minecraft.client.gui.Font font, GuiGraphics graphics, float retained) {
             boolean on = getter.getAsBoolean();
+            int color = on ? GuideScreen.COLOR_CHECK_OK : GuideScreen.COLOR_NEUTRAL;
+            int a = (color >>> 24) & 0xFF;
+            int na = Math.round(a * Math.max(0.0f, retained));
             graphics.drawString(font, "高级模式",
                     x + BOX + LABEL_GAP, y + (BOX - font.lineHeight) / 2 + 1,
-                    on ? GuideScreen.COLOR_CHECK_OK : GuideScreen.COLOR_NEUTRAL, false);
+                    (na << 24) | (color & 0x00FFFFFF), false);
         }
 
         /** 点击是否落在勾选框上；是的话切换并返回 {@code true}。 */
@@ -3884,6 +4492,14 @@ public class GuideScreen extends Screen {
             borderColor = color;
         }
 
+        /** 入场淡入的保留比例，由 GuideScreen 每帧写入；1 表示不淡化。 */
+        private static float fadeRetained = 1.0f;
+
+        /** 由外部设置本帧的淡入比例。 */
+        static void setFadeRetained(float retained) {
+            fadeRetained = retained;
+        }
+
         /** 由外部设置「聚焦且为空时」要补画的提示文字。 */
         static void setFocusedHint(String hint) {
             focusedHint = hint;
@@ -3905,9 +4521,13 @@ public class GuideScreen extends Screen {
          */
         void drawFocusedHint(GuiGraphics graphics) {
             if (!needsFocusedHint()) return;
+            int base = 0xFF777777;
+            int a = (base >>> 24) & 0xFF;
+            int na = Math.round(a * Math.max(0.0f, fadeRetained));
             graphics.drawString(Minecraft.getInstance().font,
                     Component.literal(focusedHint).withStyle(ChatFormatting.ITALIC),
-                    getX() + 4, getY() + (getHeight() - 8) / 2, 0xFF777777, false);
+                    getX() + 4, getY() + (getHeight() - 8) / 2,
+                    (na << 24) | (base & 0x00FFFFFF), false);
         }
 
         @Override
@@ -3924,10 +4544,19 @@ public class GuideScreen extends Screen {
             // 把父类那一圈边框涂成当前状态色。
             // 只涂边框（外扩 1px 的四条 1px 线），不碰内部，
             // 否则会把刚画好的文字和光标一起擦掉。
-            graphics.fill(x - 1, y - 1, x + w + 1, y, borderColor);            // 上
-            graphics.fill(x - 1, y + h, x + w + 1, y + h + 1, borderColor);    // 下
-            graphics.fill(x - 1, y, x, y + h, borderColor);                    // 左
-            graphics.fill(x + w, y, x + w + 1, y + h, borderColor);            // 右
+            // 颜色随入场淡入变淡（本类是 static，alpha 由 GuideScreen 每帧写进
+            // fadeRetained；父类画的黑底与文字不归我们管，所以只有边框会淡）。
+            int bc = borderColor;
+            if (fadeRetained < 1.0f) {
+                int a = (bc >>> 24) & 0xFF;
+                if (a == 0) a = 0xFF;
+                int na = Math.round(a * Math.max(0.0f, fadeRetained));
+                bc = (na << 24) | (bc & 0x00FFFFFF);
+            }
+            graphics.fill(x - 1, y - 1, x + w + 1, y, bc);            // 上
+            graphics.fill(x - 1, y + h, x + w + 1, y + h + 1, bc);    // 下
+            graphics.fill(x - 1, y, x, y + h, bc);                    // 左
+            graphics.fill(x + w, y, x + w + 1, y + h, bc);            // 右
 
             // 提示文字<b>不在这里画</b>。
             // 原因是 1.20.1 的 GuiGraphics.drawString 末尾会调 flushIfUnmanaged()，
