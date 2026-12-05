@@ -135,7 +135,13 @@ public final class VerityPlusConfigScreen {
                                 ModConfig.proxy().host(), value))
                 .controller(opt -> IntegerFieldControllerBuilder.create(opt)
                         .min(0)
-                        .max(65535))
+                        .max(65535)
+                        // 默认的 formatter 是 String.format("%,d", …)，
+                        // 会按当前区域插入分组符（7890 → 7,890）。端口是一串
+                        // 不该分组的数字，四位以上出现逗号既难看也让人以为能填进去。
+                        // 这个 formatter 只用于显示：输入的解析走 NumberFieldController
+                        // 自己那个静态 NumberFormat，与此无关，所以改它不影响取值。
+                        .formatValue(value -> Component.literal(String.valueOf(value))))
                 .instant(true)
                 .build());
 
