@@ -109,6 +109,15 @@ public final class ModelPresets {
     private static String raw(Tier tier, String provider, String picked) {
         String p = provider == null ? "" : provider.toUpperCase(java.util.Locale.ROOT);
 
+        // 「自定义」提供商没有预设：玩家自己填 Endpoint，我们既不知道对面是谁，
+        // 也说不出哪两个模型标识才对应那台服务器。不给预设，界面就会落到高级模式。
+        //
+        // 这条必须放在下面的 OpenAI 分支之前：自定义走的是 OPENAI，
+        // 不拦的话会被当成 OpenAI 官方，给出 gpt-5.4-* 这两个对不上任何东西的标识。
+        if (Providers.CUSTOM_LABEL.equals(picked)) {
+            return null;
+        }
+
         // DeepSeek 与智谱走的是 OPENAI，但预设不能用 OpenAI 官方的那两档
         // （会调到 gpt-5.4-nano，和玩家选的提供商对不上）
         if ("OPENAI".equals(p)) {

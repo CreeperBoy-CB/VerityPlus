@@ -177,6 +177,13 @@ public class ModelTablePanel {
      * 给一个能搜索、能排序的几十行大表反而增加负担。
      */
     private boolean advancedMode = false;
+
+    /**
+     * 是否把 {@link #advancedMode} 钉死在 {@code true}，不允许切回基础模式。
+     * <p>给「自定义」提供商用的：那种情况下没有可选的预设，
+     * 基础模式那两行画不出来，玩家只能在表里挑或手填模型标识。
+     */
+    private boolean advancedModeLocked = false;
     /** 基础模式下那两行预设；由 {@link #setPresets} 灌入。 */
     private List<ModelPresets.Preset> presets = List.of();
     /** 基础模式下显示的价格（与 {@link #presets} 一一对应，可能为 {@code null}）。 */
@@ -254,6 +261,15 @@ public class ModelTablePanel {
         if (presetSelected != null && findPreset(presetSelected) == null) {
             presetSelected = null;
         }
+        // 钉住高级模式时必把当前模式对齐：这里不能走 setAdvancedMode(true) 的
+        // 「有变化才处理」分支——advancedMode 可能已经是 true，但 presetSelected
+        // 是上一家提供商留下的，得一起清掉
+        if (advancedModeLocked) {
+            this.advancedMode = true;
+            this.scrollingCell = null;
+            this.scroll = 0;
+            this.presetSelected = null;
+        }
         Log.info("[ModelTable] PRESETS_SET | PROVIDER=" + this.provider
                 + " | PICKED=" + picked + " | COUNT=" + this.presets.size());
     }
@@ -282,6 +298,9 @@ public class ModelTablePanel {
 
     /** 切换高级模式。切走时把另一边的选中状态清掉，免得两处都亮着。 */
     public void setAdvancedMode(boolean advanced) {
+        // 被钉住时只接受「去高级模式」：切回基础模式会让面板落到
+        // 「没有预设行、也没有切换开关」的空档里
+        if (advancedModeLocked) advanced = true;
         if (this.advancedMode == advanced) return;
         this.advancedMode = advanced;
         this.scrollingCell = null;
@@ -301,6 +320,28 @@ public class ModelTablePanel {
     /** 基础模式当前选中的档位；没选返回 {@code null}。 */
     public ModelPresets.Tier selectedPreset() {
         return presetSelected;
+    }
+
+    /**
+     * 把面板钉在高级模式（或解除钉住）。
+     * <p>钉住时立刻切成高级模式；解除后回到它自己的状态，由玩家用开关切换。
+     */
+    public void setAdvancedModeLocked(boolean locked) {
+        this.advancedModeLocked = locked;
+        if (locked) {
+            this.advancedMode = true;
+            this.scrollingCell = null;
+            this.scroll = 0;
+            // 基础模式选的那档让位给表格选择
+            this.presetSelected = null;
+        }
+        Log.info("[ModelTable] MODE_LOCKED | LOCKED=" + locked
+                + " | ADVANCED=" + this.advancedMode);
+    }
+
+    /** 高级模式是不是被钉住了（钉住时界面不该显示切换开关）。 */
+    public boolean isAdvancedModeLocked() {
+        return advancedModeLocked;
     }
 
     /** 按档位选中（基础模式点行用）。 */

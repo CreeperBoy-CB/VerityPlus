@@ -133,6 +133,28 @@ final class ApiKeyValidator {
         boolean retry() {
             return linkTarget == LinkTarget.RETRY;
         }
+
+        /**
+         * 同一个结论，但把「[点击此处]」那一段拆掉、变成纯文字。
+         * <p>用于「自定义」提供商：那条链接指向某家开放平台，而自定义没有平台可去。
+         * 原来的 tailText 本来就是链接后面接的那句话，去掉方括号后正好是一句
+         * 能独立读的建议（「新建一个 API Key 尝试」→
+         * 「请确保API Key有效或新建一个 API Key」）。
+         * <p>等级、是否拦人都不变——只是不再可点。
+         */
+        Result textOnly() {
+            if (!hasLink() || retry() || tailText == null) return this;
+            String merged;
+            if (linkTarget == LinkTarget.NEW_KEY) {
+                // 无效 Key：原句是「该 API Key 无效」+「新建一个 API Key 尝试」。
+                // 去掉链接后并成一句话，不再重复「该 API Key 无效」这半句，
+                // 免得这一行比输入框还长
+                merged = "请确保API Key有效，或新建一个 API Key";
+            } else {
+                merged = message + "，" + tailText;
+            }
+            return new Result(level, merged, LinkTarget.NONE, null);
+        }
     }
 
     // ---------- 地址拼装 ----------
