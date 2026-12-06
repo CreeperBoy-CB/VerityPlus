@@ -1,12 +1,17 @@
 package com.cb2495.verityplus.prompt;
 
 /**
- * 自定义提示词（{@code verity.xml}）与本模组关系的集中说明，以及 Mixin 观察点的落地实现。
+ * Verity 的 AI 管线注入点的落地实现：提示词接管、双语分流。
  *
- * <h3>现状</h3>
- * 本模组通过 {@code varmite.verityplus.mixin.AiApiPromptMixin} 挂在 Verity 的 AI 管线上。
- * 目前<b>只观察、不修改</b>：把关键数据打进日志，用来判断后续每一步该怎么做。
- * 真正的接管（替换提示词、切掉 TTS 段）破坏性大得多，分开做。
+ * <h3>提示词接管</h3>
+ * {@code AiApiPromptMixin} 在 {@code AiAPI.getSystemPrompt} 返回时把系统提示词换成
+ * 以本模组 {@code verity.md} 为骨架的版本，见
+ * {@link #buildSystemPrompt} 和 {@link PromptAssembler}。
+ * <p>在那之前，替换提示词只能靠手动改 Verity 的 jar：资源覆盖这条路走不通，
+ * 因为 {@code PromptBuilder.class.getResourceAsStream("/prompts/verity.xml")}
+ * 只看 Verity 自己的 classloader，别的模组放同名文件读不到。
+ * 改返回值这条路一直可行，只是当年缺的是
+ * 「把 Verity 运行时填进去的东西保留下来」这一步——现在补上了。
  *
  * <h3>已验证的事实（实机日志，不是推演）</h3>
  * <ul>
@@ -25,16 +30,6 @@ package com.cb2495.verityplus.prompt;
  * 依据是 Mixin 0.8.5 源码里 {@code MixinPlatformAgentMinecraftForge.getMixinContainers()}
  * 直接 {@code return null}。这个推断是错的：真机上配置确实被加载了。
  * 读源码能排除可能性，但不能替代一次真实验证。
- *
- * <h3>为什么手动改 jar 仍然是当前唯一可用的提示词替换手段</h3>
- * 不是因为拦截不到——拦截已经验证可行——而是因为<b>换文件比改返回值更难拿到</b>：
- * <ul>
- *   <li>资源覆盖不可行：{@code PromptBuilder.class.getResourceAsStream("/prompts/verity.xml")}
- *       只看 Verity 自己的 classloader，别的模组放的同名文件读不到；</li>
- *   <li>替换返回值可行但需要本模组自己持有整份提示词，以及全部占位符的填充逻辑。
- *       占位符本身是兼容的：{@code verity.xml} 用的 9 个键全部是
- *       {@code AiAPI} 现有 {@code Map.ofEntries} 的子集。</li>
- * </ul>
  */
 public final class PromptOverride {
 
@@ -60,30 +55,55 @@ public final class PromptOverride {
     private static final boolean OBSERVE = true;
 
     /**
-     * {@code AiAPI.getSystemPrompt} 返回时的回调。
-     * <p>只记录长度和几个动态值，不改返回值。
+     * {@code {NAME}} 之外要补的东西没法在这里拿，所以这里只做一件事：
+     * 把 Verity 的成品提示词、模板、语言开关一起交给 {@link PromptAssembler}。
      *
-     * @param prompt       最终交给模型的系统提示词；可能为 null
+     * @param builtin Verity 自己产生的完整提示词；{@code null} 时无从下手
+     * @param prompt  最终交给模型的系统提示词；可能为 null
      * @param currentDay   游戏内第几天
      * @param currentKarma 好感度
      * @param demonLoose   恶魔是否脱困
+     * @return 替换后的提示词；任何环节出问题都返回 {@code prompt} 原值
      */
-    public static void onSystemPromptBuilt(String prompt, long currentDay, float currentKarma, boolean demonLoose) {
+    public static String buildSystemPrompt(String builtin, String prompt, long currentDay, float currentKarma,
+                                           boolean demonLoose) {
         MixinSelfCheck.noteSystemPrompt();
-        if (!OBSERVE) return;
+        String assembled = PromptAssembler.assemble(builtin, PromptTemplate.body(), chineseUi());
+        if (OBSERVE) {
+            try {
+                // 打长度就够了：原版 11049 字节的 xml 填完约 12k 字符，
+                // 换成 markdown 之后是 7k 左右。两边的差距不会被世界状态抹平，
+                // 一眼能看出这一轮到底是哪一份在生效。
+                System.out.println(TAG + "systemPrompt len=" + (assembled == null ? -1 : assembled.length())
+                        + " (builtin=" + (builtin == null ? -1 : builtin.length()) + ")"
+                        + " day=" + currentDay
+                        + " karma=" + currentKarma
+                        + " demon=" + demonLoose);
+            } catch (Throwable ignored) {
+                // 日志出错绝不能影响提示词
+            }
+        }
+        return assembled;
+    }
+
+    /**
+     * 玩家界面是不是中文。
+     * <p>决定 {@code {LANG_RULE}} 填哪一版：只有中文界面下才要求模型输出
+     * 「中文 ||| English」。英文界面的玩家收到中文指令是没道理的。
+     * <p>用 Minecraft 自己的语言设置而不是 Forge 的 {@code en_us} 兜底判断——
+     * 玩家装了中文材质包但开着英文界面时，应该按英文算。
+     */
+    static boolean chineseUi() {
         try {
-            int length = prompt == null ? -1 : prompt.length();
-            // 只打长度。这一条信息就够判断读到的是哪一份提示词：
-            // 原版 verity.xml 是 11049 字节，改后的 Markdown 版是 6873 字节，
-            // 占位符填完只会让差距更大，不会缩到分不出来。
-            // 打正文没价值——世界上下文和记忆每次都不一样，
-            // 拿它做判断反而要多花眼神去比对。
-            System.out.println(TAG + "systemPrompt len=" + length
-                    + " day=" + currentDay
-                    + " karma=" + currentKarma
-                    + " demon=" + demonLoose);
-        } catch (Throwable ignored) {
-            // 观察点绝不能因为自己出错影响游戏
+            // getSelected() 在 1.20.1 返回的是语言代码字符串（"zh_cn"），
+            // 不是 LanguageInfo——1.19 之前的老代码里有个 getSelected().getCode()，
+            // 那个 API 已经不在了。
+            String code = net.minecraft.client.Minecraft.getInstance().getLanguageManager().getSelected();
+            return code != null && code.startsWith("zh");
+        } catch (Throwable t) {
+            // 专用服务端没有 Minecraft 客户端实例。本模组是 CLIENT 侧，
+            // 正常不会到这儿；真到了就按中文处理——这是本模组的目标用户
+            return true;
         }
     }
 

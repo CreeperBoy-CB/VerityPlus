@@ -375,6 +375,7 @@ license="All Rights Reserved"
 | 聊天/界面文本翻译 | 运行时匹配 Verity 发出的字符串并替换为中文，译文在**本项目自己的字典里** | ❌ 否 |
 | 配置界面 | 用 YACL 重新搭建，只读写 `verity-common.toml` 这个**配置数据** | ❌ 否 |
 | 界面与 HUD 钩子 | 通过反射按类名访问 `varmite.verity.*`，不 import、不打包 | ❌ 否 |
+| 系统提示词 | 在 `AiAPI.getSystemPrompt` 返回时替换模板为**本项目自己写的** `verity.md`；Verity 在运行时填进去的世界状态、记忆、人格等数据**原样保留** | ❌ 否 |
 | `assets/verity/lang/zh_cn.json` | 本项目**自行翻译**的语言文件（原版只有 `en_us.json`） | ⚠️ 翻译文本 |
 | `data/verity/advancements/*.json` | 本项目**自行翻译**的进度名称与描述 | ⚠️ 翻译文本 |
 | Modpack Helper 的帮助文档 | 文字与截图均为本项目自制 | ❌ 否 |
@@ -394,6 +395,15 @@ license="All Rights Reserved"
   `ChatTranslator.java` 字典里
 - 译文由本项目自行撰写
 - 本项目不分发 Verity JE 的 class 文件、反编译源码或原始资源文件
+
+**系统提示词**的换法见上表：本项目只提供自己写的那份 `verity.md`，
+Verity 的 `verity.xml` 从头到尾没有被打包、没有被覆盖，也没有被改写成别的格式再分发。
+有一处需要特别说明：`VerityPromptChunks.java` 里抄录了 Verity **硬编码在 Java 里**的
+几段文字（`antiAiRules`、几份人格描述、世界感知块的围栏）。
+抄它们的原因是这些常量在运行时已经被编译器折叠进字节码，没有反射入口可读，
+而少了它们提示词就拼不完整。这属于**为互操作性引用必要的接口与事实**，
+不是把 Verity 的代码或资源再分发出去。**如果版权方认为不妥，删除该文件里
+那几个常量即可**——提示词会自动退回 Verity 原版，其余功能不受影响。
 
 如果你打算在自己的项目里做类似的事，请注意：多数司法管辖区允许
 **为互操作性进行的逆向工程**，但不允许分发逆向得到的代码。
