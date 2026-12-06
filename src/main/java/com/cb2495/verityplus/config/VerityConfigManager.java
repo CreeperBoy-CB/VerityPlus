@@ -246,6 +246,33 @@ public class VerityConfigManager {
     }
 
     // ========== 读取 verity-common.toml ==========
+
+    /**
+     * 丢掉内存缓存，下次 {@link #loadVerityConfig()} 重新读盘。
+     *
+     * <p><b>什么时候需要。</b>缓存原本只在启动时建立、只有本模组自己保存时才更新。
+     * 而玩家改这份配置不止一条路：<b>Verity 自己的配置界面</b>
+     * （{@code /vc cs}，我们只是把它汉化了）走的是
+     * {@code ForgeConfigSpec.save()}，压根不经过本模组，缓存里还是启动时的旧值。
+     * 表现就是「文件里明明写着 DeepSeek，代码里却当成自定义」，
+     * Key 无效、余额不足这些报错分析全部静默失效，且不重启游戏永远恢复不了。
+     *
+     * <p><b>由谁调用。</b>{@link VeritySpec#save} —— 那是这个界面唯一的落盘出口。
+     * 不用 {@code ModConfigEvent.Reloading} 监听：试过，保存之后事件没有发出来
+     * （日志里只有「已保存 Verity 配置」，没有重载），见那里的说明。
+     *
+     * <p><b>为什么不顺手触发一次预读。</b>直接置空最省事：下一次真正需要配置时
+     * 再读，不会在启动期和 {@link #preload()} 抢着写缓存。
+     * <p>置空后第一次 {@link #loadVerityConfig()} 会在调用线程上同步读一次盘。
+     * 这一下发生在玩家刚点完「保存」之后，而且文件只有几 KB，可以接受；
+     * 换来的是「保存完立刻生效」这个玩家能直接感受到的行为。
+     */
+    public static void invalidateCache() {
+        cached = null;
+        // 允许下一次 preload() 重新排队（这里不主动调用）
+        preloadQueued.set(false);
+    }
+
     /**
      * 取 AI 配置。
      * <p>缓存已就绪时直接返回副本；预读尚未完成时退回同步读一次

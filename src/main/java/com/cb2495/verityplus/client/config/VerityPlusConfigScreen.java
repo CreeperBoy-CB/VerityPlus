@@ -134,6 +134,21 @@ public final class VerityPlusConfigScreen {
                 .instant(true)
                 .build());
 
+        category.option(Option.<Boolean>createBuilder()
+                .name(Component.literal("报错后提示反馈入口"))
+                .description(OptionDescription.of(Component.literal(
+                        "Verity 报错之后，在聊天栏补一句该去哪反馈。\n\n"
+                                + "装了 Modpack Helper 时会先建议去 QQ 交流群，"
+                                + "再给作者仓库的 issue 入口；没装就只给 issue 入口。\n"
+                                + "连续报错时 30 秒内只提示一次，免得刷屏。\n"
+                                + "关掉之后不再提示。")))
+                .binding(ModConfig.Defaults.SHOW_FEEDBACK_REMINDER,
+                        ModConfig::isShowFeedbackReminder,
+                        ModConfig::setShowFeedbackReminder)
+                .controller(TickBoxControllerBuilder::create)
+                .instant(true)
+                .build());
+
         return category.build();
     }
 

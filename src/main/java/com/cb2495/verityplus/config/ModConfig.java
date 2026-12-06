@@ -26,6 +26,7 @@ public final class ModConfig {
     private static final String SHOW_DEEPSEEK_HINT = "ShowDeepSeekHint";
     private static final String PRICING_HINT_INTRODUCED = "PricingHintIntroduced";
     private static final String TRANSLATE_CHAT = "TranslateChat";
+    private static final String SHOW_FEEDBACK_REMINDER = "ShowFeedbackReminder";
 
     /**
      * AI 提示词增强所在的段落。
@@ -56,6 +57,13 @@ public final class ModConfig {
     private static final boolean DEFAULT_TRANSLATE_CHAT = true;
 
     /**
+     * 反馈入口提示的默认值。
+     * <p>默认<b>开</b>：只在报错之后补一句，不是周期性打扰，
+     * 而且那时玩家正需要知道去哪反馈。
+     */
+    private static final boolean DEFAULT_SHOW_FEEDBACK_REMINDER = true;
+
+    /**
      * 提示词增强的默认值。
      * <p>默认<b>开</b>：本模组的提示词就是它存在的理由之一，
      * 关掉它等于把「双语分流」的前提也一起拆了——没有 {@code |||} 约定，
@@ -82,6 +90,7 @@ public final class ModConfig {
         public static final boolean SHOW_SPONSOR = DEFAULT_SHOW_SPONSOR;
         public static final boolean SHOW_DEEPSEEK_HINT = DEFAULT_SHOW_DEEPSEEK_HINT;
         public static final boolean TRANSLATE_CHAT = DEFAULT_TRANSLATE_CHAT;
+        public static final boolean SHOW_FEEDBACK_REMINDER = DEFAULT_SHOW_FEEDBACK_REMINDER;
         public static final boolean PROMPT_ENHANCED = DEFAULT_PROMPT_ENHANCED;
         public static final boolean COMPACT_MEMORY = DEFAULT_COMPACT_MEMORY;
     }
@@ -133,6 +142,7 @@ public final class ModConfig {
         boolean showDeepSeekHint = DEFAULT_SHOW_DEEPSEEK_HINT;
         boolean pricingHintIntroduced = DEFAULT_PRICING_HINT_INTRODUCED;
         boolean translateChat = DEFAULT_TRANSLATE_CHAT;
+        boolean showFeedbackReminder = DEFAULT_SHOW_FEEDBACK_REMINDER;
         boolean promptEnhanced = DEFAULT_PROMPT_ENHANCED;
         boolean compactMemory = DEFAULT_COMPACT_MEMORY;
         // 代理：字段类型直接用 ProxyConfig.Settings，避免两处各存一份同样的四个值
@@ -145,6 +155,7 @@ public final class ModConfig {
             out.showDeepSeekHint = this.showDeepSeekHint;
             out.pricingHintIntroduced = this.pricingHintIntroduced;
             out.translateChat = this.translateChat;
+            out.showFeedbackReminder = this.showFeedbackReminder;
             out.promptEnhanced = this.promptEnhanced;
             out.compactMemory = this.compactMemory;
             out.proxy = this.proxy;
@@ -253,6 +264,25 @@ public final class ModConfig {
         ConfigIO.run(() -> writeToDisk(updated));
     }
 
+    // ---------- 反馈入口提示 ----------
+
+    /**
+     * 是否在 Verity 报错之后，往聊天栏补一句反馈入口。默认 {@code true}。
+     * <p>见 {@code FeedbackReminder}：同一个错误连刷时 30 秒内只提示一次。
+     * <p>关掉之后报错照常显示，只是不再追加这一条。
+     */
+    public static boolean isShowFeedbackReminder() {
+        return values().showFeedbackReminder;
+    }
+
+    /** 写入 ShowFeedbackReminder；文件或段落不存在时自动创建。 */
+    public static void setShowFeedbackReminder(boolean value) {
+        Values updated = values().copy();
+        updated.showFeedbackReminder = value;
+        values = updated;
+        ConfigIO.run(() -> writeToDisk(updated));
+    }
+
     // ---------- 提示词增强开关 ----------
 
     /**
@@ -336,6 +366,8 @@ public final class ModConfig {
                     result.pricingHintIntroduced = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, TRANSLATE_CHAT)) {
                     result.translateChat = ConfigFileUtils.parseBoolean(line);
+                } else if (ConfigFileUtils.lineMatchesKey(line, SHOW_FEEDBACK_REMINDER)) {
+                    result.showFeedbackReminder = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, PROMPT_ENHANCED)) {
                     result.promptEnhanced = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, COMPACT_MEMORY)) {
@@ -373,6 +405,8 @@ public final class ModConfig {
         ConfigFileUtils.replaceOrAddRaw(lines, SHOW_DEEPSEEK_HINT, String.valueOf(snapshot.showDeepSeekHint), SECTION);
         ConfigFileUtils.replaceOrAddRaw(lines, PRICING_HINT_INTRODUCED, String.valueOf(snapshot.pricingHintIntroduced), SECTION);
         ConfigFileUtils.replaceOrAddRaw(lines, TRANSLATE_CHAT, String.valueOf(snapshot.translateChat), SECTION);
+        ConfigFileUtils.replaceOrAddRaw(lines, SHOW_FEEDBACK_REMINDER,
+                String.valueOf(snapshot.showFeedbackReminder), SECTION);
 
         // 提示词增强单独一段：它改变的是「模型收到什么」，与界面开关不是一类
         if (lines.stream().noneMatch(l -> l.trim().equals(PROMPT_SECTION))) {

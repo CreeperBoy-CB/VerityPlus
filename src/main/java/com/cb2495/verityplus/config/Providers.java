@@ -182,15 +182,61 @@ public final class Providers {
 
     /**
      * 由 Base URL 反查提供商；没匹配上任何预定义端点时算「自定义」。
+     *
+     * <h3>为什么不能只做全等比较</h3>
+     * 玩家填 Base URL 时加不加 {@code /v1} 是随意的，而兼容接口两种都收：
+     * <pre>
+     *   https://api.deepseek.com        ← 少 /v1
+     *   https://api.deepseek.com/v1     ← 注册表里的写法
+     *   https://api.deepseek.com/v1/    ← 手滑多一个斜杠
+     * </pre>
+     * 用全等判断的话，前两种都会落到「自定义」，于是
+     * {@code ErrorChatHandler} 认不出这是 DeepSeek，Key 无效、余额不足
+     * 这些<b>能直接给出解决办法</b>的报错全都退化成泛泛的「遇到问题？」。
+     * 实测踩过：玩家在 Verity 自己的配置界面把地址写成不带 {@code /v1} 的形式，
+     * 之后所有报错分析都失效。
+     *
+     * <h3>匹配规则（从严到宽，先命中先返回）</h3>
+     * <ol>
+     *   <li>去掉结尾斜杠后<b>完全相同</b>；</li>
+     *   <li>一方是另一方的前缀，且断在 {@code /} 上
+     *       （{@code …deepseek.com} 与 {@code …deepseek.com/v1} 互相命中，
+     *       但 {@code …deepseek.co} 不会命中 {@code …deepseek.com}）；</li>
+     *   <li>都没有时算自定义。</li>
+     * </ol>
+     * <p>不做「主机名相同就算」那种宽松匹配：同一台主机上不同路径
+     * 往往是不同的服务，认错了会给出完全不相干的建议，比不认还糟。
      */
     public static String inferFromEndpoint(String endpoint, String fallback) {
         if (endpoint == null || endpoint.isEmpty()) return fallback;
+
+        String want = trimSlash(endpoint.trim().toLowerCase(java.util.Locale.ROOT));
+
+        // 第一轮：去掉结尾斜杠后全等
         for (Provider provider : REGISTRY.values()) {
-            if (endpoint.equals(provider.endpoint())) {
+            if (want.equals(trimSlash(provider.endpoint().toLowerCase(java.util.Locale.ROOT)))) {
                 return provider.name();
             }
         }
+
+        // 第二轮：一方是另一方的前缀，且断在路径分隔符上
+        for (Provider provider : REGISTRY.values()) {
+            String known = trimSlash(provider.endpoint().toLowerCase(java.util.Locale.ROOT));
+            if (want.startsWith(known + "/") || known.startsWith(want + "/")) {
+                return provider.name();
+            }
+        }
+
         return CUSTOM;
+    }
+
+    /** 去掉结尾的斜杠，空串原样返回。 */
+    private static String trimSlash(String url) {
+        int end = url.length();
+        while (end > 0 && url.charAt(end - 1) == '/') {
+            end--;
+        }
+        return url.substring(0, end);
     }
 
     // ========== 引导第一页：提供商列表 ==========

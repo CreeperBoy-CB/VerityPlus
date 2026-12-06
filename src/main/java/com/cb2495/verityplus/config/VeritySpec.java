@@ -146,6 +146,20 @@ public final class VeritySpec {
      * 保存整份配置。
      * <p>由 Forge 自己维护 toml 的注释与结构，所以这里只是让它落盘一次；
      * Verity 监听 {@code ModConfigEvent.Reloading}，保存后会自动重载，无需重启。
+     *
+     * <p><b>保存完必须顺手清掉本模组自己的配置缓存。</b>
+     * {@link VerityConfigManager} 在内存里缓存了一份 {@code verity-common.toml}
+     * （界面要在渲染线程同步取值，不能每次读盘）。它原本只在本模组自己保存时才更新，
+     * 而这个界面的保存不经过它——不清的话，玩家刚在界面上把地址改成 DeepSeek，
+     * 代码里还认为是「自定义」，Key 无效、余额不足这些报错分析全部静默失效，
+     * 且不重启游戏永远恢复不了。这个坑实际踩过。
+     *
+     * <p><b>为什么不用 {@code ModConfigEvent.Reloading} 去监听。</b>
+     * 试过：Forge 的 {@code ConfigFileTypeHandler.reader()} 确实给配置文件挂了
+     * {@code FileWatcher.addWatch}，{@code save()} 也是按原路径改写、
+     * 没有走「临时文件 + 改名」。但实测保存之后事件<b>没有发出</b>
+     * （日志里只有「已保存 Verity 配置」，没有重载）。既然是本函数在保存，
+     * 在这里直接通知最可靠，不必赌监视器。
      */
     public static void save(ForgeConfigSpec spec) {
         if (spec == null) return;
@@ -154,7 +168,11 @@ public final class VeritySpec {
             Log.info("已保存 Verity 配置");
         } catch (RuntimeException e) {
             Log.error("保存 Verity 配置失败: " + e);
+            // 保存失败就不清缓存：磁盘上还是旧值，清了反而读到旧值
+            return;
         }
+        // 保存成功，本模组的缓存必须跟着失效
+        VerityConfigManager.invalidateCache();
     }
 
     // ============================================================

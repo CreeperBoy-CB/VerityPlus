@@ -128,6 +128,34 @@ public final class ModpackHelperBridge {
         return net.minecraftforge.fml.ModList.get().isLoaded(MODID);
     }
 
+    // ---------- 可点击链接（实现已搬到 Modpack Helper） ----------
+
+    /**
+     * 一条可点击的聊天栏消息：点击后<b>先确认，再由浏览器打开</b>。
+     * <p>为什么不用原版的 {@code OPEN_URL}：那个点击事件会立刻拉起浏览器，
+     * 而这条提示是<b>玩家没主动点任何东西时自己冒出来的</b>，误触把浏览器弹出来很讨厌。
+     * 确认页由 Modpack Helper 提供（{@code SimpleUrlConfirmScreen}）。
+     *
+     * @param text  显示的文字（会变成青色可点击）
+     * @param url   要打开的地址
+     * @param hover 悬停说明
+     * @return 组件；Modpack Helper 不可用时退化成一段纯青色文字
+     */
+    public static net.minecraft.network.chat.Component openUrl(String text, String url, String hover) {
+        try {
+            Class<?> cls = Class.forName(PKG + ".client.ChatLinks");
+            Object result = cls.getMethod("openUrl", String.class, String.class, String.class)
+                    .invoke(null, text, url, hover);
+            if (result instanceof net.minecraft.network.chat.Component c) {
+                return c;
+            }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            Log.debug("ChatLinks.openUrl 不可用，退化为纯文本: " + e);
+        }
+        return net.minecraft.network.chat.Component.literal(text)
+                .withStyle(net.minecraft.ChatFormatting.AQUA);
+    }
+
     // ---------- 可点击指令文本（实现已搬到 Modpack Helper） ----------
 
     /** 「点击填入命令」的悬停提示文案。 */

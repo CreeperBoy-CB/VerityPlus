@@ -1,0 +1,118 @@
+package com.cb2495.verityplus.client;
+
+import com.cb2495.verityplus.config.ModConfig;
+import com.cb2495.verityplus.util.Log;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Verity 报错之后，往聊天栏补一条「出了这事该去哪说」。
+ *
+ * <h3>为什么挂在报错上</h3>
+ * 报错的当下是玩家<b>最可能真的去反馈</b>的时刻，而且他手里正好有一份
+ * 具体的、值得贴出去的东西。早先还做过一条按游玩时长定时提醒的路径，
+ * 那个和「刚出了问题」没有因果关系，已经整条删掉了。
+ *
+ * <h3>装了 Modpack Helper 时换一套文案</h3>
+ * 装了的话玩家大概率来自整合包，有交流群可用，所以先给群、再给 issue：
+ * <pre>
+ * 遇到问题？进入 QQ 交流群@群主/管理 询问
+ * 也可以[点击此处]前往作者仓库提交 issue！
+ * </pre>
+ * 没装就只给 issue 那一行。群号不写死——它的正常获取途径就只在粉丝群里。
+ *
+ * <h3>为什么要防刷屏</h3>
+ * 每一条报错都会走到这里，而连不上网、Key 过期这类问题会<b>连续报很多次</b>
+ * （玩家每说一句报一次）。这里按 tick 记一个 30 秒的冷却，
+ * 避免两行提示把聊天记录顶掉。
+ *
+ * <h3>为什么要延迟几 tick 再发</h3>
+ * 报错本身的提示要等 2 tick 才发（{@link ErrorChatHandler} 的队列），
+ * 这里排在它<b>后面</b>，玩家先看到原因、再看到去哪反馈。
+ */
+public final class FeedbackReminder {
+
+    private FeedbackReminder() {}
+
+    /** 各类问题统一去这里提交。 */
+    private static final String ISSUES_URL = "https://github.com/CreeperBoy-CB/VerityPlus/issues";
+
+    /** 两次提示之间至少隔 30 秒（600 tick）。 */
+    private static final int COOLDOWN_TICKS = 30 * 20;
+
+    /** 剩余冷却。 */
+    private static int cooldown = 0;
+
+    /** 排队中的提示还要等几个 tick；0 表示没有。 */
+    private static int pendingTicks = 0;
+
+    /**
+     * 收到一条 Verity 的 AI 报错、并且已经由 {@link ErrorChatHandler} 处理完之后调用。
+     *
+     * @param delayTicks 延迟多少 tick 再发；报错本身要等 2 tick，
+     *                   这里排在它<b>后面</b>
+     */
+    public static void showAfterError(int delayTicks) {
+        if (!ModConfig.isShowFeedbackReminder()) return;
+        if (cooldown > 0) return;
+        cooldown = COOLDOWN_TICKS;
+        pendingTicks = delayTicks;
+    }
+
+    /**
+     * 没有认出来的报错：这条反馈提示<b>本身就是</b>这次的全部提示，
+     * 所以立即发，不等 {@link ErrorChatHandler} 那个 2 tick 的队列
+     * （那里这次什么都没排）。
+     * <p>冷却照旧，避免连不上的时候每句报错都刷两行。
+     */
+    public static void showNow() {
+        if (!ModConfig.isShowFeedbackReminder()) return;
+        if (cooldown > 0) return;
+        cooldown = COOLDOWN_TICKS;
+        deliver();
+    }
+
+    /**
+     * 冷却与排队的推进，由 {@link ErrorChatHandler} 每 tick 调用一次。
+     * <p>放在 tick 里而不是 {@code Minecraft.getInstance().execute()}：
+     * 后者当帧就执行，排不到报错提示后面去。
+     */
+    public static void tick() {
+        if (cooldown > 0) cooldown--;
+        if (pendingTicks <= 0) return;
+        if (--pendingTicks > 0) return;
+        deliver();
+    }
+
+    private static void deliver() {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player == null) return;
+
+        if (ModpackHelperBridge.isAvailable()) {
+            Component first = Component.literal("[VerityPlus] ").withStyle(ChatFormatting.YELLOW)
+                    .append(Component.literal("遇到问题？").withStyle(ChatFormatting.WHITE))
+                    .append(Component.literal("进入 QQ 交流群").withStyle(ChatFormatting.WHITE))
+                    .append(Component.literal("@群主/管理").withStyle(ChatFormatting.WHITE))
+                    .append(Component.literal(" 询问").withStyle(ChatFormatting.WHITE));
+            player.displayClientMessage(first, false);
+
+            Component second = Component.literal("[VerityPlus] ").withStyle(ChatFormatting.YELLOW)
+                    .append(Component.literal("也可以").withStyle(ChatFormatting.WHITE))
+                    .append(ModpackHelperBridge.openUrl("[点击此处]", ISSUES_URL, "点击进入 GitHub 提交 issue"))
+                    .append(Component.literal("前往作者仓库提交 issue！").withStyle(ChatFormatting.WHITE));
+            player.displayClientMessage(second, false);
+        } else {
+            Component line = Component.literal("[VerityPlus] ").withStyle(ChatFormatting.YELLOW)
+                    .append(Component.literal("遇到问题？").withStyle(ChatFormatting.WHITE))
+                    .append(ModpackHelperBridge.openUrl("[点击此处]", ISSUES_URL, "点击进入 GitHub 提交 issue"))
+                    .append(Component.literal("前往作者仓库提交 issue！").withStyle(ChatFormatting.WHITE));
+            player.displayClientMessage(line, false);
+        }
+
+        Log.debug("已发送报错后的反馈入口");
+    }
+}

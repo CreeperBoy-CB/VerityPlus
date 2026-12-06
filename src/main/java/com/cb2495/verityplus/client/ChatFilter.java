@@ -70,6 +70,11 @@ public class ChatFilter {
         if (message == null) return;
 
         String text = message.getString();
+        // getString() 可以是 null：Verity 请求失败时把异常对象直接塞进消息里，
+        // 那个对象没有 message，整条就是 null。下面的 contains / 词表查询
+        // 都会抛 NPE，而抛在这个 HIGHEST 监听器里等于把这条消息吞掉。
+        // 这类消息本来也不是 Verity 说的话，没什么可翻的。
+        if (text == null) return;
 
         // 双语截断排在翻译<b>之前</b>：它改的是"这句话该显示成什么样"，
         // 与"这句话要不要换成中文"是两件事。顺序反了的话，后半段英文会先
