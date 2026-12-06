@@ -1,6 +1,7 @@
-package com.cb2495.verityplus.client;
+package com.cb2495.verityplus.client.chat;
 
 import com.cb2495.verityplus.config.ModConfig;
+import com.cb2495.verityplus.config.VeritySpec;
 import com.cb2495.verityplus.util.Log;
 
 import net.minecraft.client.Minecraft;
@@ -29,7 +30,7 @@ import java.util.regex.Pattern;
  *       前缀匹配后再把值原样接进译文，值本身不再翻译。</li>
  * </ol>
  */
-final class ChatTranslator {
+public final class ChatTranslator {
 
     private ChatTranslator() {}
 
@@ -58,7 +59,7 @@ final class ChatTranslator {
      * <p>与 {@link #isUserEnabled()} 是<b>两个独立条件</b>：这里管「游戏是不是中文」，
      * 那里管「玩家自己要不要翻译」。两者都成立才翻。
      */
-    static boolean isEnabled() {
+    public static boolean isEnabled() {
         ensureReady();
         return !disabled;
     }
@@ -68,7 +69,7 @@ final class ChatTranslator {
      * <p>{@link ChatFilter} 用它决定要不要处理这条消息：关掉就是完全不碰，
      * 而不是「翻了再翻回去」——AI 回答里出现的英文不该被任何替换碰到。
      */
-    static boolean isUserEnabled() {
+    public static boolean isUserEnabled() {
         return ModConfig.isTranslateChat();
     }
 
@@ -89,7 +90,7 @@ final class ChatTranslator {
      * @param text 已经取好的纯文本；可以是 {@code null}
      * @return 译文；没有对应词条时原样返回（包括 {@code null}）
      */
-    static String translate(String text) {
+    public static String translate(String text) {
         if (text == null || text.isEmpty()) return text;
         if (!isEnabled()) return text;
 
@@ -467,7 +468,7 @@ final class ChatTranslator {
      * 这样别的模组、真人玩家、AI 的回答都不会被 {@link ChatFilter} 动到。
      * <p>带 {@code <Verity>} 的按正文判断，所以「Verity 亲口说」的台词也算数。
      */
-    static boolean isVerity(String text) {
+    public static boolean isVerity(String text) {
         if (text == null || text.isEmpty()) return false;
         String flat = normalize(text);
         return match(flat) != null || match(stripSpeaker(flat)) != null;

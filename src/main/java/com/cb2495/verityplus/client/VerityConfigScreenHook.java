@@ -1,7 +1,9 @@
 package com.cb2495.verityplus.client;
 
-import com.cb2495.verityplus.VerityPlus;
+import com.cb2495.verityplus.client.config.VerityConfigScreenFactory;
+import com.cb2495.verityplus.config.VeritySpec;
 import com.cb2495.verityplus.util.Log;
+import com.cb2495.verityplus.VerityPlus;
 
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraftforge.api.distmarker.Dist;

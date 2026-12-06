@@ -1,7 +1,8 @@
 package com.cb2495.verityplus.client;
 
-import com.cb2495.verityplus.VerityPlus;
+import com.cb2495.verityplus.client.chat.ChatTranslator;
 import com.cb2495.verityplus.config.VerityConfigManager;
+import com.cb2495.verityplus.VerityPlus;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.ChatFormatting;

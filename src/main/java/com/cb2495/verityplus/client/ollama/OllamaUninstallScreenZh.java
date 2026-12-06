@@ -1,4 +1,4 @@
-package com.cb2495.verityplus.client;
+package com.cb2495.verityplus.client.ollama;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;

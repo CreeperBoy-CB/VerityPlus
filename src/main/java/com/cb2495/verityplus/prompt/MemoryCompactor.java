@@ -24,9 +24,12 @@ import java.util.List;
  *
  * <h3>保留什么</h3>
  * <ul>
- *   <li>表情标签 {@code [neutral]} 等<b>保留</b>：它是 Verity 状态的一部分，
+ *   <li>表情标签 {@code [neutral]} 等<b>保留在句首</b>：它是 Verity 状态的标记，
  *       丢掉会让它对「刚才是什么表情」失去记忆；</li>
- *   <li>声音标签 {@code [sound:...]} 一并留着：无害，还能看出当时有没有出声；</li>
+ *   <li>声音标签 {@code [sound:...]} <b>无论出现在哪都保留，放到句末</b>：
+ *       它是「当时确实出了声」的唯一痕迹，不能跟中文段一起丢掉。
+ *       放句末而不是句首，是因为它本来是插入语，提到开头会读成
+ *       {@code [neutral] [sound:...] Fine, listen.}——标签堆在前面很难看；</li>
  *   <li>{@code |||} 之后那段才是真正的说话内容。</li>
  * </ul>
  *
@@ -132,9 +135,68 @@ public final class MemoryCompactor {
         // 切开之后英文段是空的：宁可原样留着，也不要把这条回复变成空消息
         if (english.isEmpty()) return null;
 
-        String tags = leadingTags(head);
-        return tags.isEmpty() ? english : tags + " " + english;
+        // 表情标签放前面（它本来就在句首），声音标签放后面（它本来是插入语）
+        String faces = stripSoundTags(leadingTags(head));
+        String sounds = soundTags(head);
+
+        StringBuilder out = new StringBuilder();
+        if (!faces.isEmpty()) out.append(faces).append(' ');
+        out.append(english);
+        if (!sounds.isEmpty()) out.append(' ').append(sounds);
+        return out.toString();
     }
+
+    /**
+     * 取要保留的声音标签，<b>按原顺序</b>拼成空格分隔的串。
+     *
+     * <h3>为什么要单独扫</h3>
+     * 表情标签（{@code [neutral]}）永远在句首，只认开头是对的。
+     * <p>但声音标签<b>可以出现在句子中间</b>，提示词里就写着
+     * {@code Optional: one sound tag mid-sentence}，例子也是
+     * {@code [neutral] 听好了。 [sound:minecraft:entity.cow.ambient] ||| Listen carefully.}
+     * <p>曾经这里只调 {@code leadingTags}，结果一条
+     * {@code [neutral] 听好了。 [sound:...] ||| Listen up.} 被压成
+     * {@code [neutral] Listen up.}——声音标签随中文段一起没了。
+     * 玩家让它发个声，回头翻记忆却发现当时根本没出声。
+     *
+     * <h3>为什么不在开头排重</h3>
+     * 句首的 {@code [sound:...]} 也会被 {@link #leadingTags} 收进表情标签里。
+     * 但调用方已经把声音标签放到句末、表情标签放句首，
+     * 所以这里只需要把结果里出现的 {@code [sound:...]} 剔掉，
+     * 剩下的才是真正的表情标签。
+     *
+     * @param head 分隔符之前的那段
+     * @return 空格分隔的声音标签；一个都没有时返回空串
+     */
+    static String soundTags(String head) {
+        if (head == null) return "";
+        java.util.regex.Matcher m = SOUND_TAG.matcher(head);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            if (out.length() > 0) out.append(' ');
+            out.append(m.group());
+        }
+        return out.toString();
+    }
+
+    /**
+     * 去掉字符串里所有 {@code [sound:...]}，只留表情标签。
+     * <p>句首可能写成 {@code [sad] [sound:...] 正文}，
+     * {@link #leadingTags} 会把两个都收下；声音标签要单独放到句末，
+     * 所以这里把它剔掉，避免同一句里出现两次。
+     */
+    static String stripSoundTags(String labels) {
+        if (labels == null || labels.isEmpty()) return "";
+        return SOUND_TAG.matcher(labels).replaceAll("").replaceAll("\\s+", " ").strip();
+    }
+
+    /**
+     * 声音标签的形状。
+     * <p>{@code [sound:minecraft:entity.witch.ambient]}——方括号里以 {@code sound:} 开头。
+     * 限定在单行内、长度有限，避免把正文里的方括号误认成标签。
+     */
+    private static final java.util.regex.Pattern SOUND_TAG =
+            java.util.regex.Pattern.compile("\\[sound:[^\\]\\n]{1,80}]");
 
     /**
      * 取开头连续的方括号标签，例如 {@code [neutral_talking]} 或 {@code [sad] [sound:...]}。

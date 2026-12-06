@@ -1,5 +1,8 @@
-package com.cb2495.verityplus.client;
+package com.cb2495.verityplus.client.config;
 
+import com.cb2495.verityplus.client.OriginalConfigBackHook;
+import com.cb2495.verityplus.client.ollama.OllamaSetupScreenZh;
+import com.cb2495.verityplus.config.VeritySpec;
 import com.cb2495.verityplus.screen.GuideScreen;
 import com.cb2495.verityplus.util.Log;
 
@@ -422,7 +425,7 @@ public final class VerityConfigScreenFactory {
      * @param previous 原版界面的「上一页」；{@code null} 表示主菜单
      * @return 原版界面；Verity 没装或者类名变了时为 {@code null}
      */
-    static Screen originalScreen(Screen previous) {
+    public static Screen originalScreen(Screen previous) {
         try {
             Class<?> clazz = Class.forName("varmite.verity.VerityConfigUI");
             var method = clazz.getMethod("createYACLScreen", Screen.class);

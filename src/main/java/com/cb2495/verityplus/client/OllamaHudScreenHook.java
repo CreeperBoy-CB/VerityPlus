@@ -1,7 +1,9 @@
 package com.cb2495.verityplus.client;
 
-import com.cb2495.verityplus.VerityPlus;
+import com.cb2495.verityplus.client.ollama.OllamaHudTranslator;
+import com.cb2495.verityplus.client.ollama.OllamaSetupScreenZh;
 import com.cb2495.verityplus.util.Log;
+import com.cb2495.verityplus.VerityPlus;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;

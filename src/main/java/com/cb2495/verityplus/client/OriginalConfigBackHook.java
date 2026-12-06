@@ -1,5 +1,6 @@
 package com.cb2495.verityplus.client;
 
+import com.cb2495.verityplus.client.config.VerityConfigScreenFactory;
 import com.cb2495.verityplus.util.Log;
 
 import net.minecraft.client.gui.screens.Screen;
@@ -62,7 +63,7 @@ public final class OriginalConfigBackHook {
      * @param hop      关闭后要显示的界面
      * @return 是否改成功
      */
-    static boolean redirectClose(Screen original, Screen hop) {
+    public static boolean redirectClose(Screen original, Screen hop) {
         probe();
         if (parentField == null) return false;
         try {
@@ -84,7 +85,7 @@ public final class OriginalConfigBackHook {
      * <p>推迟一帧执行 {@code setScreen}：{@code init()} 是在 {@code Minecraft.setScreen}
      * 内部调用的，此时 Screen 的初始化还没走完，直接在回调里再换界面会把流程打断。
      */
-    static final class HopScreen extends Screen {
+    public static final class HopScreen extends Screen {
 
         /** 中文界面建不出来时退回的地方。 */
         private final Screen fallback;
@@ -95,7 +96,7 @@ public final class OriginalConfigBackHook {
         /** 已经被触发过，避免界面重开时反复跳转。 */
         private boolean jumped;
 
-        HopScreen(Screen fallback) {
+        public HopScreen(Screen fallback) {
             this(fallback, null);
         }
 
@@ -103,7 +104,7 @@ public final class OriginalConfigBackHook {
          * @param keepTab 重建后要停回的标签页标题（如「常规」）；
          *                从某一页点进来时传它，玩家关掉后不会被弹回第一页
          */
-        HopScreen(Screen fallback, String keepTab) {
+        public HopScreen(Screen fallback, String keepTab) {
             super(net.minecraft.network.chat.Component.literal("Verity 配置"));
             this.fallback = fallback;
             this.keepTab = keepTab;

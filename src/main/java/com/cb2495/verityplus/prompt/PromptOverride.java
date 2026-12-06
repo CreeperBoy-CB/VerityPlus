@@ -1,5 +1,7 @@
 package com.cb2495.verityplus.prompt;
 
+import com.cb2495.verityplus.config.VeritySpec;
+
 /**
  * Verity 的 AI 管线注入点的落地实现：提示词接管、双语分流。
  *

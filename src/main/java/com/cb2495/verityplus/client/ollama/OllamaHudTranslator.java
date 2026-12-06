@@ -1,7 +1,8 @@
-package com.cb2495.verityplus.client;
+package com.cb2495.verityplus.client.ollama;
 
-import com.cb2495.verityplus.VerityPlus;
+import com.cb2495.verityplus.config.VeritySpec;
 import com.cb2495.verityplus.util.Log;
+import com.cb2495.verityplus.VerityPlus;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -102,7 +103,7 @@ public final class OllamaHudTranslator {
      * 那个界面的标题（y=8）、状态行（y=20）、进度条（y=56~69）占满了顶部，
      * 面板直接放 y=6 会和它们压在一起，看起来就像被界面盖住了。
      */
-    static void renderOverScreen(GuiGraphics graphics, Screen screen, int screenWidth, boolean overSetupScreen) {
+    public static void renderOverScreen(GuiGraphics graphics, Screen screen, int screenWidth, boolean overSetupScreen) {
         if (!takenOver || !hudEnabled) return;
         Object snapshot = snapshot();
         if (snapshot == null) return;

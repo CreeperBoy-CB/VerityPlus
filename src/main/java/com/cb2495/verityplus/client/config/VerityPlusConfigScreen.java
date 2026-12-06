@@ -1,5 +1,7 @@
-package com.cb2495.verityplus.client;
+package com.cb2495.verityplus.client.config;
 
+import com.cb2495.verityplus.client.ModpackHelperBridge;
+import com.cb2495.verityplus.client.VerityMemoryManager;
 import com.cb2495.verityplus.config.ModConfig;
 import com.cb2495.verityplus.config.ProxyConfig;
 import com.cb2495.verityplus.screen.GuideScreen;

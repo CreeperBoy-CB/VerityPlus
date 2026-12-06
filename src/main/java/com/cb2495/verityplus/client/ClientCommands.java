@@ -1,8 +1,9 @@
 package com.cb2495.verityplus.client;
 
-import com.cb2495.verityplus.VerityPlus;
+import com.cb2495.verityplus.client.config.VerityConfigScreenFactory;
 import com.cb2495.verityplus.config.ModConfig;
 import com.cb2495.verityplus.util.Log;
+import com.cb2495.verityplus.VerityPlus;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;

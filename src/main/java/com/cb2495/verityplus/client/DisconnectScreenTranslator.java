@@ -1,7 +1,8 @@
 package com.cb2495.verityplus.client;
 
-import com.cb2495.verityplus.VerityPlus;
+import com.cb2495.verityplus.client.chat.ChatTranslator;
 import com.cb2495.verityplus.util.Log;
+import com.cb2495.verityplus.VerityPlus;
 
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.MultiLineTextWidget;

@@ -1,5 +1,6 @@
-package com.cb2495.verityplus.client;
+package com.cb2495.verityplus.client.ollama;
 
+import com.cb2495.verityplus.config.VeritySpec;
 import com.cb2495.verityplus.util.Log;
 
 import net.minecraft.ChatFormatting;

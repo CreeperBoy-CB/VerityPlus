@@ -1,4 +1,4 @@
-package com.cb2495.verityplus.client;
+package com.cb2495.verityplus.config;
 
 import com.cb2495.verityplus.config.VerityConfigManager;
 import com.cb2495.verityplus.util.Log;

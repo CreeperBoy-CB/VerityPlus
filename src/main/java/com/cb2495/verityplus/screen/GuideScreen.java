@@ -1,12 +1,13 @@
 package com.cb2495.verityplus.screen;
 
+import com.cb2495.verityplus.client.config.VerityConfigScreenFactory;
 import com.cb2495.verityplus.client.ModpackHelperBridge;
-import com.cb2495.verityplus.client.OllamaSetupScreenZh;
+import com.cb2495.verityplus.client.ollama.OllamaSetupScreenZh;
 import com.cb2495.verityplus.config.AiModelInfo;
 import com.cb2495.verityplus.config.GameState;
+import com.cb2495.verityplus.config.ModConfig;
 import com.cb2495.verityplus.config.ModelCatalog;
 import com.cb2495.verityplus.config.ModelPresets;
-import com.cb2495.verityplus.config.ModConfig;
 import com.cb2495.verityplus.config.Providers;
 import com.cb2495.verityplus.config.ProxyConfig;
 import com.cb2495.verityplus.config.VerityConfigManager;
@@ -565,7 +566,7 @@ public class GuideScreen extends Screen {
     /** 反射调 {@code VerityConfigScreenFactory.create(null)}；失败返回 {@code null} 表示回游戏。 */
     private static Screen buildVerityConfig() {
         try {
-            Class<?> factory = Class.forName("com.cb2495.verityplus.client.VerityConfigScreenFactory");
+            Class<?> factory = Class.forName("com.cb2495.verityplus.client.config.VerityConfigScreenFactory");
             Object built = factory.getMethod("create", Screen.class).invoke(null, (Object) null);
             return built instanceof Screen screen ? screen : null;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
