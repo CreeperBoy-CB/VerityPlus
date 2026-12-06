@@ -137,6 +137,13 @@ repositories {
         url 'https://maven.isxander.dev/releases'
     }
 
+    // Mixin 的官方 maven。Forge 1.20.1 自带 0.8.5，这里取同一版本，
+    // 只是为了让编译期能看到 @Mixin/@Inject 注解——不打进 jar。
+    maven {
+        name 'SpongePowered'
+        url 'https://repo.spongepowered.org/repository/maven-public/'
+    }
+
     // If you have mod jar dependencies in ./libs, you can declare them as a repository like so.
     // See https://docs.gradle.org/current/userguide/declaring_repositories.html#sub:flat_dir_resolver
     // flatDir {
@@ -168,6 +175,63 @@ dependencies {
     // fg.deobf 把 maven 上的 SRG 名重映射回开发用的 official 名字，否则
     // 拿不到 Minecraft 的类，编译会报一堆「找不到符号」。
     compileOnly fg.deobf("dev.isxander:yet-another-config-lib:${yacl_version}")
+
+    // ---- Mixin ----
+    // 本模组用 mixin 往 Verity 的 AI 管线里插两处：
+    //   AiManagerTtsMixin   —— TTS 只念英文段
+    //   PlayerListChatMixin —— 聊天栏只显示中文段
+    // 另有 AiApiPromptMixin 只做观察。细节见 varmite.verityplus.mixin 包的类注释。
+    //
+    // 只为了编译期能写 @Mixin / @Inject。运行期用的是 Forge 自带的 0.8.5，
+    // 所以这里 compileOnly，绝不能 jarJar——打进去会和 Forge 的那份撞车。
+    compileOnly 'org.spongepowered:mixin:0.8.5'
+
+    // MixinExtras：提供 @WrapOperation 这类 0.8.5 本体没有的注入器。
+    // 按 README 的 Forge 1.18.2+ 配方：
+    //   - common 只给编译期注解，用 compileOnly 不打包；
+    //   - forge 是运行时实现，必须 jarJar 进 jar。
+    // 不需要自己调 MixinExtrasBootstrap.init()：mixinextras-forge 的
+    // MANIFEST 里带 `MixinConfigs: mixinextras.init.mixins.json`，
+    // 那个配置的 plugin 是 MixinExtrasConfigPlugin（IMixinConfigPlugin），
+    // 它自己的 onLoad 里就会初始化。README 里「手动在 IMixinConfigPlugin
+    // 里初始化」那段是给其它平台的。
+    compileOnly 'io.github.llamalad7:mixinextras-common:0.5.5'
+    compileOnly 'io.github.llamalad7:mixinextras-forge:0.5.5'
+    // ForgeGradle 的 jarJar 必须声明「版本范围」，不能只写一个版本号，
+    // 而且要同时留在编译类路径上。写法是 `jarJar.ranged(dependency, range)`，
+    // 不是 `jarJar.version { ... }`——后者是 Gradle 原生 constraints 的写法，
+    // 用在这里会报 Could not find method version() for extension 'jarJar'。
+    // README 里的 `jarJar.ranged(it, "[0.5.5,)")` 是 NeoGradle 的语法。
+    // 范围的意义：多个模组都带了 MixinExtras 时，JarInJar 取最高版本，减少冲突。
+    implementation(jarJar('io.github.llamalad7:mixinextras-forge:0.5.5') {
+        jarJar.ranged(it, '[0.5.5,)')
+    })
+
+    // Verity 的 jar：只给编译期用，让混入处理方法的参数类型能精确写对。
+    // Mixin 要求处理方法参数与目标方法的描述符<b>完全一致</b>，
+    // 写成 Object 会报：
+    //   Invalid descriptor ... Expected (ServerPlayer, VerityEntity, ServerLevel, JFZ, CIR)
+    //   but found (Object, Object, Object, JFZ, CIR)
+    // 路径由 gradle.properties 的 verity_jar_path 指定，不写死在本文件里——
+    // 不同机器上整合包目录不一样。那条属性缺失或路径不存在时不会中断构建，
+    // 但 mixin 类会因为找不到 VerityEntity 而编译失败——这是有意的：
+    // 与其悄悄跳过，不如让人看到「需要先指到 Verity 的 jar」。
+    def verityJar = file(project.findProperty('verity_jar_path') ?: '')
+    if (verityJar.exists()) {
+        compileOnly files(verityJar)
+    } else {
+        logger.lifecycle("[VerityPlus] verity_jar_path 未设置或文件不存在：" + verityJar)
+    }
+
+    // 刻意<b>不</b>加 annotationProcessor。
+    // 0.8.5 的处理器会校验 @Mixin 的目标类是否存在，目标类在两个 classloader
+    // 里都找得到、但处理器只认编译类路径，于是编译直接失败：
+    //   Mixin target varmite.verity.entity.llm.AiAPI could not be found
+    // 那个检查只有在 IDE 环境（JDT/IDEA）下才会被降级成警告，
+    // Gradle 用的 JAVAC 环境下它是实打实的 error（见
+    // CompilerEnvironment.JAVAC 的 isDevelopmentEnvironment = false）。
+    // 不生成 refmap 也没关系：所有 mixin 的 method 都用 remap = false
+    // 直写线上名，本来就不需要翻译。
 
     // Example mod dependency with JEI - using fg.deobf() ensures the dependency is remapped to your development mappings
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
@@ -215,7 +279,14 @@ tasks.named('jar', Jar).configure {
                 'Specification-Version'   : '1',
                 'Implementation-Title'    : project.name,
                 'Implementation-Version'  : project.jar.archiveVersion,
-                'Implementation-Vendor'   : mod_authors
+                'Implementation-Vendor'   : mod_authors,
+                // 告诉 Mixin 我们的配置在哪。Mixin 0.8.5 的
+                // MixinPlatformAgentDefault.prepare() 会读这个属性，
+                // 把列出的配置注册进 manager。
+                // 已实机验证：Forge 1.20.1 确实会加载模组 jar 里的这一项。
+                // （早先读源码时从 MixinPlatformAgentMinecraftForge
+                // getMixinContainers() 返回 null 推断「没人读」，那个结论是错的。）
+                'MixinConfigs'            : 'verityplus.mixins.json'
         ])
     }
     // 产物名由上面的 base.archivesName 统一决定，这里不再写第二遍
@@ -227,7 +298,21 @@ tasks.named('jar', Jar).configure {
 //     dependsOn 'reobfJar'
 // }
 
-// Example configuration to allow publishing using the maven-publish plugin
+// ============================================================
+// Mixin 的构建接线
+// ============================================================
+//
+// 这里刻意不做 refmap 相关的任何事——不生成、也不设 -A 参数。
+// 原因见上面 dependencies 里的说明：注解处理器在 Gradle 环境下会因为
+// 「目标类找不到」直接让编译失败，而所有 mixin 的 method 都用
+// remap = false 直写线上名，本来就不需要 refmap。
+
+// 开发环境跑起来时给 Mixin 一点可见度，方便对比「开发和发布有没有差别」
+tasks.withType(JavaExec).configureEach {
+    jvmArgs '-Dmixin.debug.verbose=true'
+}
+
+// ============================================================
 publishing {
     publications {
         register('mavenJava', MavenPublication) {
