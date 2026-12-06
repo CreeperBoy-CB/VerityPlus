@@ -55,27 +55,39 @@ public final class PromptOverride {
     private static final boolean OBSERVE = true;
 
     /**
-     * {@code {NAME}} 之外要补的东西没法在这里拿，所以这里只做一件事：
-     * 把 Verity 的成品提示词、模板、语言开关一起交给 {@link PromptAssembler}。
+     * {@code AiAPI.getSystemPrompt} 的返回值出口。
+     * <p>「提示词增强」开着时，把 Verity 的成品提示词、模板、语言开关一起交给
+     * {@link PromptAssembler} 重拼一份；关着时<b>原样返回</b>，
+     * Verity 收到的就是它自己那份 {@code verity.xml}。
+     *
+     * <h3>为什么开关在这里读，而不是在启动时读一次</h3>
+     * 玩家在配置界面里改完就该立刻生效，不该要求重开游戏。
+     * {@link ModConfig#isPromptEnhanced()} 读的是内存里的 volatile 快照，
+     * 每次调用的代价就是一次字段读。
      *
      * @param builtin Verity 自己产生的完整提示词；{@code null} 时无从下手
      * @param prompt  最终交给模型的系统提示词；可能为 null
      * @param currentDay   游戏内第几天
      * @param currentKarma 好感度
      * @param demonLoose   恶魔是否脱困
-     * @return 替换后的提示词；任何环节出问题都返回 {@code prompt} 原值
+     * @return 替换后的提示词；开关关闭或任何环节出问题时返回 {@code prompt} 原值
      */
     public static String buildSystemPrompt(String builtin, String prompt, long currentDay, float currentKarma,
                                            boolean demonLoose) {
         MixinSelfCheck.noteSystemPrompt();
-        String assembled = PromptAssembler.assemble(builtin, PromptTemplate.body(), chineseUi());
+        String assembled = builtin;
+        if (isPromptEnhanced()) {
+            assembled = PromptAssembler.assemble(builtin, PromptTemplate.body(), chineseUi());
+        }
         if (OBSERVE) {
             try {
                 // 打长度就够了：原版 11049 字节的 xml 填完约 12k 字符，
                 // 换成 markdown 之后是 7k 左右。两边的差距不会被世界状态抹平，
                 // 一眼能看出这一轮到底是哪一份在生效。
+                // switched=false 表示玩家把增强关了，这一行同样是排查依据。
                 System.out.println(TAG + "systemPrompt len=" + (assembled == null ? -1 : assembled.length())
                         + " (builtin=" + (builtin == null ? -1 : builtin.length()) + ")"
+                        + " switched=" + (assembled != builtin)
                         + " day=" + currentDay
                         + " karma=" + currentKarma
                         + " demon=" + demonLoose);
@@ -84,6 +96,20 @@ public final class PromptOverride {
             }
         }
         return assembled;
+    }
+
+    /**
+     * 提示词增强开关的当前值。
+     * <p>单独包一层并吞掉异常：{@code ModConfig} 依赖 {@code Minecraft.getInstance()}
+     * 解析配置路径，而本方法跑在 AI 回复线程上。真取不到值时按「开启」处理——
+     * 这是本模组的默认行为，也比静默退回原版更容易被发现（日志里多一行）。
+     */
+    private static boolean isPromptEnhanced() {
+        try {
+            return com.cb2495.verityplus.config.ModConfig.isPromptEnhanced();
+        } catch (Throwable t) {
+            return true;
+        }
     }
 
     /**

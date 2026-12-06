@@ -27,6 +27,14 @@ public final class ModConfig {
     private static final String PRICING_HINT_INTRODUCED = "PricingHintIntroduced";
     private static final String TRANSLATE_CHAT = "TranslateChat";
 
+    /**
+     * AI 提示词增强所在的段落。
+     * <p>和 {@code [General]} 分开：那一组是界面外观，这一项会<b>改变模型收到的内容</b>，
+     * 出问题时排查方向完全不同。
+     */
+    private static final String PROMPT_SECTION = "[Prompt]";
+    private static final String PROMPT_ENHANCED = "PromptEnhanced";
+
     /** 代理设置所在的段落：与界面外观类开关分开，玩家一眼能看出这是一组。 */
     private static final String PROXY_SECTION = "[Proxy]";
     private static final String PROXY_ENABLED = "ProxyEnabled";
@@ -47,6 +55,14 @@ public final class ModConfig {
     private static final boolean DEFAULT_TRANSLATE_CHAT = true;
 
     /**
+     * 提示词增强的默认值。
+     * <p>默认<b>开</b>：本模组的提示词就是它存在的理由之一，
+     * 关掉它等于把「双语分流」的前提也一起拆了——没有 {@code |||} 约定，
+     * 聊天栏与 TTS 就没得分。想要 Verity 原版的人可以自己关。
+     */
+    private static final boolean DEFAULT_PROMPT_ENHANCED = true;
+
+    /**
      * 各项的默认值，供配置界面的「重置」使用。
      * <p>YACL 的 {@code binding(default, getter, setter)} 第一个参数就是
      * {@code defaultValue()}，点「重置」会回到它。那里<b>不能</b>填当前值——
@@ -58,6 +74,7 @@ public final class ModConfig {
         public static final boolean SHOW_SPONSOR = DEFAULT_SHOW_SPONSOR;
         public static final boolean SHOW_DEEPSEEK_HINT = DEFAULT_SHOW_DEEPSEEK_HINT;
         public static final boolean TRANSLATE_CHAT = DEFAULT_TRANSLATE_CHAT;
+        public static final boolean PROMPT_ENHANCED = DEFAULT_PROMPT_ENHANCED;
     }
 
     /** 本模组的配置文件名。 */
@@ -107,6 +124,7 @@ public final class ModConfig {
         boolean showDeepSeekHint = DEFAULT_SHOW_DEEPSEEK_HINT;
         boolean pricingHintIntroduced = DEFAULT_PRICING_HINT_INTRODUCED;
         boolean translateChat = DEFAULT_TRANSLATE_CHAT;
+        boolean promptEnhanced = DEFAULT_PROMPT_ENHANCED;
         // 代理：字段类型直接用 ProxyConfig.Settings，避免两处各存一份同样的四个值
         ProxyConfig.Settings proxy = ProxyConfig.Settings.disabled();
 
@@ -117,6 +135,7 @@ public final class ModConfig {
             out.showDeepSeekHint = this.showDeepSeekHint;
             out.pricingHintIntroduced = this.pricingHintIntroduced;
             out.translateChat = this.translateChat;
+            out.promptEnhanced = this.promptEnhanced;
             out.proxy = this.proxy;
             return out;
         }
@@ -223,6 +242,30 @@ public final class ModConfig {
         ConfigIO.run(() -> writeToDisk(updated));
     }
 
+    // ---------- 提示词增强开关 ----------
+
+    /**
+     * 是否用本模组的 {@code verity.md} 替换 Verity 自带的 {@code verity.xml}。默认 {@code true}。
+     * <p>关掉之后 Verity 收到的是它原版的提示词，本模组对此不做任何改动。
+     * <p><b>关掉会影响双语分流</b>：中文回复靠的是提示词里「中文 ||| English」的约定，
+     * 没有这个约定，模型不会主动输出分隔符，聊天栏与 TTS 也就没得分——
+     * 那两处逻辑仍然在，只是永远匹配不到东西（不会报错，也不会把消息改坏）。
+     *
+     * <p><b>每轮现读，不缓存。</b>这一项必须让玩家在界面里改完立刻生效，
+     * 而不能等到下次启动；读的只是内存里的 volatile 快照，代价可以忽略。
+     */
+    public static boolean isPromptEnhanced() {
+        return values().promptEnhanced;
+    }
+
+    /** 写入 PromptEnhanced；文件或段落不存在时自动创建 {@code [Prompt]} 段。 */
+    public static void setPromptEnhanced(boolean value) {
+        Values updated = values().copy();
+        updated.promptEnhanced = value;
+        values = updated;
+        ConfigIO.run(() -> writeToDisk(updated));
+    }
+
     // ---------- 代理设置 ----------
 
     /**
@@ -263,6 +306,8 @@ public final class ModConfig {
                     result.pricingHintIntroduced = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, TRANSLATE_CHAT)) {
                     result.translateChat = ConfigFileUtils.parseBoolean(line);
+                } else if (ConfigFileUtils.lineMatchesKey(line, PROMPT_ENHANCED)) {
+                    result.promptEnhanced = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, PROXY_ENABLED)) {
                     proxyEnabled = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, PROXY_TYPE)) {
@@ -296,6 +341,14 @@ public final class ModConfig {
         ConfigFileUtils.replaceOrAddRaw(lines, SHOW_DEEPSEEK_HINT, String.valueOf(snapshot.showDeepSeekHint), SECTION);
         ConfigFileUtils.replaceOrAddRaw(lines, PRICING_HINT_INTRODUCED, String.valueOf(snapshot.pricingHintIntroduced), SECTION);
         ConfigFileUtils.replaceOrAddRaw(lines, TRANSLATE_CHAT, String.valueOf(snapshot.translateChat), SECTION);
+
+        // 提示词增强单独一段：它改变的是「模型收到什么」，与界面开关不是一类
+        if (lines.stream().noneMatch(l -> l.trim().equals(PROMPT_SECTION))) {
+            if (!lines.isEmpty() && !lines.get(lines.size() - 1).trim().isEmpty()) lines.add("");
+            lines.add(PROMPT_SECTION);
+        }
+        ConfigFileUtils.replaceOrAddRaw(lines, PROMPT_ENHANCED,
+                String.valueOf(snapshot.promptEnhanced), PROMPT_SECTION);
 
         // 代理单独一段：这四项是「本模组自己的请求怎么联网」，与上面几个界面开关不是一类
         if (lines.stream().noneMatch(l -> l.trim().equals(PROXY_SECTION))) {

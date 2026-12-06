@@ -238,30 +238,35 @@ public final class VerityPlusConfigScreen {
     }
 
     // ============================================================
-    // AI 增强（暂时留空）
+    // AI 增强
     // ============================================================
 
     /**
-     * AI 增强：暂时留空，原有两项已并入「常规」。
-     *
-     * <p><b>为什么要放一行说明，而不是真的建一个空分类：</b>
-     * YACL 的 {@code ConfigCategory.Builder.build()} 里有一句
-     * {@code Validate.notEmpty(...)}，检查的虽然只是「根分组 + 显式分组」这个列表
-     * （它总会先塞进一个根分组，所以能通过），但一个没有任何选项的分类
-     * 在界面上会成为一张空白页——玩家只会以为界面坏了。
-     * 用 {@link LabelOption} 放一行字，分类里就有了内容、渲染路径与普通选项一致，
-     * 又不产生任何可配置项。
-     *
-     * <p>以后往这里加选项时，把下面这行 LabelOption 删掉即可。
+     * AI 增强：会改变「模型收到什么」的选项。
+     * <p>原来的两个开关（DeepSeek 峰谷提示、聊天栏中文翻译）已并入「常规」，
+     * 那两项只影响本模组自己的提示与显示；这一页放的是真正动到 AI 行为的东西，
+     * 出问题时排查方向不一样，所以分开放。
      */
     private static ConfigCategory ai() {
         ConfigCategory.Builder category = ConfigCategory.createBuilder()
                 .name(Component.literal("AI 增强"));
 
-        category.option(LabelOption.create(
-                Component.literal("此页暂时没有选项。原有的「DeepSeek 峰谷时段提示」"
-                        + "与「聊天栏中文翻译」已移到「常规」页。")
-                        .withStyle(ChatFormatting.GRAY)));
+        category.option(Option.<Boolean>createBuilder()
+                .name(Component.literal("提示词优化"))
+                .description(OptionDescription.of(Component.literal(
+                        "用本模组自带的中文优化提示词替换 Verity 的原版提示词。\n\n"
+                                + "开着时：Verity 收到的指令由 verity.md 改写，"
+                                + "但玩家名字、好感度、世界状态、长期记忆等实时数据仍然照常用它自己的。\n"
+                                + "关着时：Verity 完全用它原版的提示词，本模组不插手。\n\n"
+                                + "关掉之后「聊天栏显示中文、语音只念英文」会跟着失效——"
+                                + "那依赖提示词里约定的双语格式。\n"
+                                + "改完立刻生效，不用重开游戏。")))
+                .binding(ModConfig.Defaults.PROMPT_ENHANCED,
+                        ModConfig::isPromptEnhanced,
+                        ModConfig::setPromptEnhanced)
+                .controller(TickBoxControllerBuilder::create)
+                .instant(true)
+                .build());
 
         return category.build();
     }
