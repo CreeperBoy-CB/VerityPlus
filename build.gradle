@@ -234,6 +234,17 @@ dependencies {
                         "  " + verityJar.absolutePath)
     }
 
+    // LangChain4j：Verity 的 AI 客户端就是它，聊天记忆也用它自己的消息类型。
+    // 本模组在 MemoryCompactor / ChatMemoryCompactMixin 里需要
+    // ChatMessage / AiMessage 这几个类。
+    //
+    // 这些类在 verity-6.0.0.jar 内嵌的 META-INF/jarjar/langchain4j-*.jar 里，
+    // 而嵌套 jar 没法直接用 zipTree 展平（zipTree 不认 <jar> 里的 <jar>），
+    // 所以由 extractLangchain4j 任务先解到 build/verity-deps/langchain4j，
+    // 再把那个目录当编译类路径。compileOnly：运行时由 Verity 提供，
+    // 打进来会和它撞车。
+    compileOnly files("${buildDir}/verity-deps/langchain4j")
+
     // 刻意<b>不</b>加 annotationProcessor。
     // 0.8.5 的处理器会校验 @Mixin 的目标类是否存在，目标类在两个 classloader
     // 里都找得到、但处理器只认编译类路径，于是编译直接失败：
@@ -351,3 +362,57 @@ tasks.withType(JavaExec).configureEach {
     jvmArgs '-Dfile.encoding=UTF-8'
 }
 
+// ============================================================
+// 从 Verity 的 jar 里取出 LangChain4j（仅供编译期）
+// ============================================================
+
+/**
+ * 把 verity-6.0.0.jar 内嵌的 META-INF/jarjar/langchain4j-*.jar 解压到
+ * build/verity-deps/langchain4j/，供 compileOnly 使用。
+ *
+ * <p>为什么不从 maven 拉：这几个类的版本必须和 Verity 捆的那份一致，
+ * 另拉一个版本只会在编译期骗过检查、运行期可能用到不同的类。
+ *
+ * <p>为什么不用 zipTree：Gradle 的 zipTree 只看外层 jar，
+ * 不认 <jar> 里再嵌一层 <jar>，嵌套的那层需要先落盘。
+ */
+def langchain4jDir = file("${buildDir}/verity-deps/langchain4j")
+
+tasks.register('extractLangchain4j') {
+    description = 'Extract LangChain4j classes from the Verity jar for compilation'
+    group = 'build setup'
+
+    def verityJarFile = file('verity-6.0.0.jar')
+    inputs.file(verityJarFile).withPropertyName('verityJar')
+    outputs.dir(langchain4jDir)
+
+    doLast {
+        def dest = langchain4jDir
+        dest.mkdirs()
+        new java.util.zip.ZipFile(verityJarFile).withCloseable { outer ->
+            outer.entries().each { entry ->
+                if (!entry.name.startsWith('META-INF/jarjar/langchain4j-')) return
+                if (!entry.name.endsWith('.jar')) return
+                def tempJar = new File(temporaryDir, entry.name.split('/').last())
+                tempJar.parentFile.mkdirs()
+                outer.getInputStream(entry).withCloseable { input ->
+                    tempJar.withOutputStream { out -> out << input }
+                }
+                new java.util.zip.ZipFile(tempJar).withCloseable { inner ->
+                    inner.entries().each { e ->
+                        if (e.directory) return
+                        def target = new File(dest, e.name)
+                        target.parentFile.mkdirs()
+                        inner.getInputStream(e).withCloseable { input ->
+                            target.withOutputStream { out -> out << input }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+tasks.named('compileJava').configure {
+    dependsOn 'extractLangchain4j'
+}

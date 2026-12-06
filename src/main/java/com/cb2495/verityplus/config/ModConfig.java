@@ -34,6 +34,7 @@ public final class ModConfig {
      */
     private static final String PROMPT_SECTION = "[Prompt]";
     private static final String PROMPT_ENHANCED = "PromptEnhanced";
+    private static final String COMPACT_MEMORY = "CompactMemory";
 
     /** 代理设置所在的段落：与界面外观类开关分开，玩家一眼能看出这是一组。 */
     private static final String PROXY_SECTION = "[Proxy]";
@@ -63,6 +64,13 @@ public final class ModConfig {
     private static final boolean DEFAULT_PROMPT_ENHANCED = true;
 
     /**
+     * 精简双语聊天记忆的默认值。
+     * <p>默认<b>开</b>：双语回复在滚动记忆里要占两份长度，
+     * 而每一轮都会把完整历史重发一次。关掉之后新记忆保留原文。
+     */
+    private static final boolean DEFAULT_COMPACT_MEMORY = true;
+
+    /**
      * 各项的默认值，供配置界面的「重置」使用。
      * <p>YACL 的 {@code binding(default, getter, setter)} 第一个参数就是
      * {@code defaultValue()}，点「重置」会回到它。那里<b>不能</b>填当前值——
@@ -75,6 +83,7 @@ public final class ModConfig {
         public static final boolean SHOW_DEEPSEEK_HINT = DEFAULT_SHOW_DEEPSEEK_HINT;
         public static final boolean TRANSLATE_CHAT = DEFAULT_TRANSLATE_CHAT;
         public static final boolean PROMPT_ENHANCED = DEFAULT_PROMPT_ENHANCED;
+        public static final boolean COMPACT_MEMORY = DEFAULT_COMPACT_MEMORY;
     }
 
     /** 本模组的配置文件名。 */
@@ -125,6 +134,7 @@ public final class ModConfig {
         boolean pricingHintIntroduced = DEFAULT_PRICING_HINT_INTRODUCED;
         boolean translateChat = DEFAULT_TRANSLATE_CHAT;
         boolean promptEnhanced = DEFAULT_PROMPT_ENHANCED;
+        boolean compactMemory = DEFAULT_COMPACT_MEMORY;
         // 代理：字段类型直接用 ProxyConfig.Settings，避免两处各存一份同样的四个值
         ProxyConfig.Settings proxy = ProxyConfig.Settings.disabled();
 
@@ -136,6 +146,7 @@ public final class ModConfig {
             out.pricingHintIntroduced = this.pricingHintIntroduced;
             out.translateChat = this.translateChat;
             out.promptEnhanced = this.promptEnhanced;
+            out.compactMemory = this.compactMemory;
             out.proxy = this.proxy;
             return out;
         }
@@ -266,6 +277,25 @@ public final class ModConfig {
         ConfigIO.run(() -> writeToDisk(updated));
     }
 
+    // ---------- 精简双语聊天记忆 ----------
+
+    /**
+     * 是否在写入聊天记忆时把 AI 的双语回复压成只留英文段。默认 {@code true}。
+     * <p>见 {@link com.cb2495.verityplus.prompt.MemoryCompactor}。
+     * <p>每轮现读，改完立刻生效。
+     */
+    public static boolean isCompactMemory() {
+        return values().compactMemory;
+    }
+
+    /** 写入 CompactMemory；与 {@code PromptEnhanced} 同在 {@code [Prompt]} 段。 */
+    public static void setCompactMemory(boolean value) {
+        Values updated = values().copy();
+        updated.compactMemory = value;
+        values = updated;
+        ConfigIO.run(() -> writeToDisk(updated));
+    }
+
     // ---------- 代理设置 ----------
 
     /**
@@ -308,6 +338,8 @@ public final class ModConfig {
                     result.translateChat = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, PROMPT_ENHANCED)) {
                     result.promptEnhanced = ConfigFileUtils.parseBoolean(line);
+                } else if (ConfigFileUtils.lineMatchesKey(line, COMPACT_MEMORY)) {
+                    result.compactMemory = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, PROXY_ENABLED)) {
                     proxyEnabled = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, PROXY_TYPE)) {
@@ -349,6 +381,8 @@ public final class ModConfig {
         }
         ConfigFileUtils.replaceOrAddRaw(lines, PROMPT_ENHANCED,
                 String.valueOf(snapshot.promptEnhanced), PROMPT_SECTION);
+        ConfigFileUtils.replaceOrAddRaw(lines, COMPACT_MEMORY,
+                String.valueOf(snapshot.compactMemory), PROMPT_SECTION);
 
         // 代理单独一段：这四项是「本模组自己的请求怎么联网」，与上面几个界面开关不是一类
         if (lines.stream().noneMatch(l -> l.trim().equals(PROXY_SECTION))) {

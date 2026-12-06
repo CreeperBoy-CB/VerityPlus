@@ -268,6 +268,23 @@ public final class VerityPlusConfigScreen {
                 .instant(true)
                 .build());
 
+        category.option(Option.<Boolean>createBuilder()
+                .name(Component.literal("精简双语聊天记忆"))
+                .description(OptionDescription.of(Component.literal(
+                        "把 Verity 写进记忆的双语回复（中文 ||| English）压成只留英文段。\n\n"
+                                + "Verity 每轮都会把整段聊天记忆重新发给模型，"
+                                + "双语回复等于同一句话占两次长度。"
+                                + "压缩后省下的就是每轮都在重发的那些字符，聊得越久越明显。\n"
+                                + "表情与声音标签会保留，工具调用不受影响。\n\n"
+                                + "只影响之后写入的记忆，已经存下的不会变回去。\n"
+                                + "关掉之后新记忆保持双语原文。")))
+                .binding(ModConfig.Defaults.COMPACT_MEMORY,
+                        ModConfig::isCompactMemory,
+                        ModConfig::setCompactMemory)
+                .controller(TickBoxControllerBuilder::create)
+                .instant(true)
+                .build());
+
         return category.build();
     }
 

@@ -7,6 +7,7 @@
   "mixins": [
     "AiApiPromptMixin",
     "AiManagerTtsMixin",
+    "ChatMemoryCompactMixin",
     "PlayerListChatMixin"
   ],
   "client": [],
