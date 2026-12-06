@@ -204,7 +204,7 @@ gradlew.bat build
 产物在 `build/libs/`，文件名形如：
 
 ```
-[Verity拓展增强]verityplus'3.0-preview'-3.0-preview-all.jar
+verityplus-3.0-preview-all.jar
 ```
 
 > **注意带 `-all` 的那个**
