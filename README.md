@@ -294,24 +294,36 @@ gradlew.bat :modpackhelper:runClient
 - 只装 VerityPlus 时 `/vc help`、`/vc qanda`、`/vc dshint` 不存在，
   这不是 bug
 
-- 本模组**没有自己的配置界面**，`/vc cs`、`/vc configscreen` 和 `\` 键打开的
-  都是 Verity 自己的配置界面（中文）。要改 AI 设置请到那里，不要找「VerityPlus 的设置」
+- 本模组**有自己独立的配置界面**，但入口不在快捷方式里。`/vc cs`、`/vc configscreen`
+  和 `\` 键打开的都是 **Verity 自己的配置界面**（中文），要改 AI 设置请到那里。
 
-- 首次启动会弹引导（欢迎页 → 第 1~5 步 → 结束页）。若 Verity 的开场动画开着，
+  要改 **VerityPlus 自己的设置**，请在 Verity 配置界面的「常规」页**拉到最下面**，
+  点「配置 VerityPlus」那一行的「打开」。那个界面分四页：
+
+  | 页 | 内容 |
+  |---|---|
+  | 常规 | 显示赞助入口、DeepSeek 峰谷时段提示、聊天栏中文翻译 |
+  | AI 增强 | 暂无选项（原来的两项已并入「常规」，这一页留给以后） |
+  | 增强功能 | 重走配置引导、修复 / 删除 Verity 聊天记忆 |
+  | 高级 | 启用代理、代理协议、代理地址、代理端口 |
+
+- 首次启动会弹引导（欢迎页 → 第 1~3 步 → 结束页）。若 Verity 的开场动画开着，
   会等它播完再弹，不会把动画顶掉
 
 - 引导进度记在 `.cache/verity_plus/game_state`。中途关游戏，下次启动会问
-  「是否继续」；想重置引导，删掉这个文件即可
+  「是否继续」；想重置引导，删掉这个文件即可，也可以在 VerityPlus 配置界面的
+  「增强功能」页点「重新走一遍配置引导」。
 
-- 第 1 步「选择提供商」已是真实功能：选中后写入 aiProvider / aiEndpoint。
-  选「自定义」时还会对填入的地址做格式检查与后台探活（GET <endpoint>/models）。
+- **引导一共 3 步**（`GameState.STEPS = 3`），三步都是真实功能，没有占位页：
 
-- 第 2 步「填入 API Key」已是真实功能：带 Key 请求 `<baseUrl>/models`
-  （Gemini 走 `?key=`），200 时把原始 JSON 覆盖写入 `.cache/verity_plus/ai_models`，
-  并按 401 / 402 / 429·5xx / 连不上分别给红、橙、橙、橙的结论。
-  验证通过或点「继续」时写入 aiKey。
-  两个例外：OpenRouter 的 `/models` 是公开接口（任何 Key 都回 200），
-  所以它改打 `/auth/key`；Gemini 的无效 Key 回的是 400 API_KEY_INVALID。
+  | 步 | 内容 |
+  |---|---|
+  | 1 | 选择提供商。选中后写入 `aiProvider` / `aiEndpoint`；选「自定义」还会对地址做格式检查与后台探活（GET `<endpoint>/models`） |
+  | 2 | 填入 API Key。带 Key 请求 `<baseUrl>/models`（Gemini 走 `?key=`），按 401 / 402 / 429·5xx / 连不上分别给结论 |
+  | 3 | 选择模型。带搜索框与模型表格，可展开「高级模式」手填模型 ID |
+
+  第 2 步的两个例外：OpenRouter 的 `/models` 是公开接口（任何 Key 都回 200），
+  所以它改打 `/auth/key`；Gemini 的无效 Key 回的是 400 `API_KEY_INVALID`。
 
 - **哪些提供商会写 `aiEndpoint`**：只有 Verity 真正读取它的才会——
   DeepSeek、智谱、ChatGPT（都是 `OPENAI` 路径）以及玩家填的自定义地址。
@@ -319,8 +331,6 @@ gradlew.bat :modpackhelper:runClient
   OpenRouter 与 GROQ（`OpenAiChatModel` + 硬编码 baseUrl）这四家
   Verity 不读 endpoint，所以一律写空串，交给 Verity 自己的默认地址。
   验 Key 时仍需要真实地址，那部分在 `ApiKeyValidator.defaultBaseUrl` 里补齐。
-
-- 第 3~5 步仍是占位
 
 ---
 

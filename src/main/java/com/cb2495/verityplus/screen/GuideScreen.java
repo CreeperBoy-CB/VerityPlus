@@ -3951,7 +3951,8 @@ public class GuideScreen extends Screen {
             drawHoverUnderline(graphics, x0, x1);
         }
 
-        // 正文：欢迎页与第 1、2 步有真实内容，其余几页还是占位
+        // 正文：三页都有真实内容（提供商 / API Key / 模型）。
+        // 这里的 else 分支只在出现新的 Position 时才走到，留着兜底
         if (position == Position.START) {
             renderStartText(graphics);
         } else if (position == Position.STEP && step == STEP_PROVIDER) {
