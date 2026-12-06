@@ -1,6 +1,7 @@
 package com.cb2495.verityplus.client;
 
 import com.cb2495.verityplus.client.config.VerityConfigScreenFactory;
+import com.cb2495.verityplus.client.config.VerityPlusConfigScreen;
 import com.cb2495.verityplus.config.VeritySpec;
 import com.cb2495.verityplus.util.Log;
 import com.cb2495.verityplus.VerityPlus;
@@ -31,12 +32,17 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
  * 也就是说，<b>它按「哪个 mod 被选中」去查那个 mod 的容器</b>。
  * 选中 Verity 时 {@code modId} 是 {@code "verity"}，只会查到 Verity 容器上的扩展点。
  *
- * <p>而 {@code ModLoadingContext.registerExtensionPoint} 写的是
- * {@code getContainer()}——也就是<b>我们自己的</b>容器。所以那样注册的东西
- * 玩家永远看不到：它挂在 verityplus 名下，而没人会点 verityplus 的 Config 按钮。
- * （之前的版本就是这样，看起来注册成功了，实际一直显示原版界面。）
+ * <h3>两个容器要各注册一份</h3>
+ * {@code ModLoadingContext.registerExtensionPoint} 写的是 {@code getContainer()}，
+ * 也就是<b>我们自己的</b>容器。早先只给 Verity 注册了工厂，于是出现一个尴尬的对称错误：
+ * <b>点 Verity 能打开中文配置，点 VerityPlus 却什么都打不开</b>（按钮是灰的）。
+ * 玩家会去点自己模组那一行的 Config，所以两份都得有：
+ * <ul>
+ *   <li>Verity 容器上的那份 → {@link #install()}</li>
+ *   <li>自己容器上的那份   → {@link #installOwn()}</li>
+ * </ul>
  *
- * <p><b>正确做法：</b>用 {@link ModList#getModContainerById} 拿到 Verity 的
+ * <p><b>覆盖 Verity 那一份：</b>用 {@link ModList#getModContainerById} 拿到 Verity 的
  * {@link ModContainer}，直接调它的 {@code registerExtensionPoint}。那个方法内部就是一个
  * {@code Map.put}，没有「已存在则拒绝」的检查，所以能覆盖 Verity 先前注册的那一份。
  *
@@ -57,8 +63,12 @@ public final class VerityConfigScreenHook {
     /** 是否已经接管过，避免重复注册与重复日志。 */
     private static boolean hooked;
 
+    /** 本模组自己的配置界面是否已注册。 */
+    private static boolean ownHooked;
+
     /**
-     * 在客户端初始化阶段把中文界面挂到 Verity 的容器上。
+     * 在客户端初始化阶段把中文界面挂到 Verity 的容器上，同时给本模组自己
+     * 注册一份配置界面。
      *
      * <p>用 {@code LOWEST}：Mod 总线上 Verity 的 {@code onClientSetup} 是默认优先级，
      * 我们排到最后执行，确保它写完之后我们再覆盖。
@@ -66,6 +76,50 @@ public final class VerityConfigScreenHook {
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void onClientSetup(FMLClientSetupEvent event) {
         install();
+        installOwn();
+    }
+
+    /**
+     * 给<b>本模组自己</b>注册配置界面工厂。
+     *
+     * <h3>为什么必须单独注册</h3>
+     * Forge 的「Mods → Config」按钮按<b>被选中的那个 mod</b> 去查它容器上的
+     * {@code ConfigScreenFactory} 扩展点（见类注释）。{@link #install()} 只挂到了
+     * Verity 的容器上，所以玩家点 VerityPlus 那一行的 Config 按钮时查不到任何工厂，
+     * 按钮是灰的、点不动。
+     * <p>两个容器要各注册一份：Verity 那份负责「点 Verity 打开中文配置」，
+     * 这一份负责「点 VerityPlus 打开本模组自己的开关」。
+     *
+     * <h3>为什么用 {@code getContainer()} 而不是按 modId 查</h3>
+     * 这次要的正是「我们自己的」容器。{@code ModLoadingContext.get()} 在
+     * {@code FMLClientSetupEvent} 阶段仍然可用，指向的也是本模组的容器。
+     */
+    public static void installOwn() {
+        if (ownHooked) return;
+        try {
+            ModContainer self = ModList.get().getModContainerById(VerityPlus.MODID).orElse(null);
+            if (self == null) {
+                Log.warn("找不到自己的 ModContainer，VerityPlus 的配置按钮将不可用");
+                return;
+            }
+            self.registerExtensionPoint(
+                    ConfigScreenHandler.ConfigScreenFactory.class,
+                    () -> new ConfigScreenHandler.ConfigScreenFactory(
+                            (minecraft, previous) -> ownScreen(previous)));
+            ownHooked = true;
+            Log.info("已注册本模组的配置界面");
+        } catch (RuntimeException | LinkageError e) {
+            Log.warn("注册本模组配置界面失败: " + e);
+        }
+    }
+
+    /**
+     * 构建本模组自己的配置界面。
+     * <p>建不出来时返回 {@code null}——Forge 对 {@code null} 的处理是原地不动，
+     * 玩家关掉界面即可，不会卡住。
+     */
+    private static Screen ownScreen(Screen previous) {
+        return VerityPlusConfigScreen.create(previous);
     }
 
     /**
