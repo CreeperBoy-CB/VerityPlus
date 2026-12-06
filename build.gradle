@@ -212,15 +212,18 @@ dependencies {
     // 写成 Object 会报：
     //   Invalid descriptor ... Expected (ServerPlayer, VerityEntity, ServerLevel, JFZ, CIR)
     //   but found (Object, Object, Object, JFZ, CIR)
-    // 路径由 gradle.properties 的 verity_jar_path 指定，不写死在本文件里——
-    // 不同机器上整合包目录不一样。那条属性缺失或路径不存在时不会中断构建，
-    // 但 mixin 类会因为找不到 VerityEntity 而编译失败——这是有意的：
-    // 与其悄悄跳过，不如让人看到「需要先指到 Verity 的 jar」。
-    def verityJar = file(project.findProperty('verity_jar_path') ?: '')
+    //
+    // 文件放在仓库根目录，固定叫 verity-6.0.0.jar，不进版本库（.gitignore 里 *.jar 已覆盖）。
+    // 拿不到时构建会失败，并给出明确提示——mixin 类需要它才能编译。
+    // 怎么准备这个文件见 README 的「从源码构建」。
+    def verityJar = file('verity-6.0.0.jar')
     if (verityJar.exists()) {
         compileOnly files(verityJar)
     } else {
-        logger.lifecycle("[VerityPlus] verity_jar_path 未设置或文件不存在：" + verityJar)
+        throw new GradleException(
+                "缺少 verity-6.0.0.jar（编译 mixin 需要它）。\n" +
+                        "请把 Verity JE 6.0.0 的 jar 放到仓库根目录并重命名成 verity-6.0.0.jar：\n" +
+                        "  " + verityJar.absolutePath)
     }
 
     // 刻意<b>不</b>加 annotationProcessor。

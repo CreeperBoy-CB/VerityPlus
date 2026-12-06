@@ -169,8 +169,29 @@ src/main/resources/
 
 ### 从源码构建
 
+构建前需要准备一件事：**把 Verity JE 6.0.0 的 jar 放到仓库根目录，重命名成 `verity-6.0.0.jar`**。
+
 ```bash
-# 克隆后进入仓库根目录
+# 仓库根目录下应该有：
+#   verity-6.0.0.jar          <- 从你的 mods 目录复制过来，改个名字
+#   build.gradle
+#   settings.gradle
+#   ...
+```
+
+> **为什么需要它**
+>
+> 本模组用 Mixin 接管 Verity 的 AI 输出分流（TTS 只念英文段、聊天栏只显示中文段）。
+> Mixin 对处理方法的参数类型要求**逐个精确匹配**目标方法的描述符，
+> 所以编译期必须能看到 `varmite.verity.*` 的类，否则会报
+> `Invalid descriptor ... found (Object, Object, Object, ...)`。
+>
+> 这个文件**不进版本库**（`.gitignore` 里的 `*.jar` 已覆盖），
+> 也不会被打进产物。缺了它构建会失败，并直接告诉你该放到哪个路径。
+
+然后：
+
+```bash
 cd VerityConfig
 
 # Windows
@@ -183,8 +204,14 @@ gradlew.bat build
 产物在 `build/libs/`，文件名形如：
 
 ```
-[Verity拓展增强]verityplus'3.0-preview'-3.0-preview.jar
+[Verity拓展增强]verityplus'3.0-preview'-3.0-preview-all.jar
 ```
+
+> **注意带 `-all` 的那个**
+>
+> 因为用 `jarJar` 打包了 MixinExtras，`build/libs/` 下会出现两个 jar：
+> `...-all.jar` 带 `META-INF/jarjar/` 里的 MixinExtras，是真正要装的；
+> 不带 `-all` 的那个缺运行时依赖，装上去会 `ClassNotFoundException`。
 
 ### 单独运行客户端
 
