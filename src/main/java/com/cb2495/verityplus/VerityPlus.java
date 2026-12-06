@@ -53,6 +53,13 @@ public class VerityPlus {
             // 引导流程的代理设置。放在主线程读：它要决定后续所有检测请求走不走代理，
             // 读不到就当作「不使用代理」，不影响流程
             com.cb2495.verityplus.config.ProxyConfig.load();
+
+            // Mixin 注入目标自检。放在最后一步，前面都跑完了才查，
+            // 顺序无关——但排在最后能保证它不会挡住别的初始化。
+            // 为什么不查失败就报错：注入用 require = 0，失效时游戏仍能正常玩，
+            // 只是 TTS 或聊天栏的截断会悄悄停掉。这里只负责把这件事写进日志，
+            // 让「模组坏了」有个可查的线索。详见 MixinSelfCheck 的类注释。
+            com.cb2495.verityplus.prompt.MixinSelfCheck.run();
         });
     }
 

@@ -34,12 +34,31 @@ import net.minecraftforge.fml.common.Mod;
  * {@code ERROR: {json}} 那段原始 JSON。那个 JSON 在 {@code ERROR: } 之后，
  * 这里只把前面的固定前缀换成中文，两者互不影响。
  *
- * <h3>双语回复（{@code |||}）</h3>
+ * <h3>双语回复（{@code |||}）：这是第二道保险，不是主逻辑</h3>
  * 自定义提示词要求模型回 {@code [FACE] 中文 ||| English}：前半段给聊天栏看，
- * 后半段给 TTS 念。Verity 自己不分——它把<b>同一个</b>字符串既播成语音、
- * 又发进聊天栏，于是玩家会看到一句中文后面跟着 {@code |||} 和一段英文。
- * 这里负责把显示侧收拾干净：只留前半段、剥掉残留的 {@code [tag]}。
- * <p>{@link #splitBilingual} 的注释里写清楚了为什么<b>读</b>的那一半修不了。
+ * 后半段给 TTS 念。
+ *
+ * <h3>真正的截断在服务端</h3>
+ * 服务端由 mixin 完成分流（见 {@code varmite.verityplus.mixin} 包）：
+ * <ul>
+ *   <li>{@code AiManagerTtsMixin} —— 给 TTS 的那一份只取英文段；</li>
+ *   <li>{@code PlayerListChatMixin} —— 广播进聊天栏的那一份只取中文段。</li>
+ * </ul>
+ * 所以正常情况下，走到这里的消息<b>已经不带 {@code |||}</b>，本类的
+ * {@link #splitBilingual} 会原样返回，什么都不做。
+ *
+ * <h3>那为什么还留着</h3>
+ * 服务端的截断依赖外部名字（{@code PlayerList.m_240416_}、{@code AiManager}
+ * 的 lambda 名），一旦 Verity 或 MC 侧改名，注入会<b>静默失效</b>。
+ * 那种情况下聊天栏里会重新出现 {@code |||} 和英文——本类是这一层唯一的兜底。
+ * <p>留着它的代价是「每条消息多跑两次正则匹配」，实际上就是几次字符串查找，
+ * 可以忽略；而它挡住的是「玩家看到半截英文」这种显眼的问题。
+ *
+ * <h3>一个曾经写错过的结论</h3>
+ * 本类的注释过去写着「TTS 那一半改不了」。那是<b>错的</b>——后来用
+ * {@code @WrapOperation} 在服务端拦住了构造调用，TTS 已经能只念英文。
+ * 记在这里是提醒：改这块之前先看 {@code com.cb2495.verityplus.mixin} 的现状，
+ * 不要相信旧注释里的结论。
  */
 @Mod.EventBusSubscriber(modid = VerityPlus.MODID, value = Dist.CLIENT)
 public class ChatFilter {
@@ -199,15 +218,16 @@ public class ChatFilter {
     /**
      * 把带 {@code |||} 的回复截成只剩前半段，并剥掉其中的表情与声音标签。
      *
-     * <h3>为什么是<b>读</b>侧的事</h3>
-     * Verity 的 {@code AiManager.queryAI} 把一个字符串既发给 TTS
-     * （{@code PlayTtsPayload}）、又发进聊天栏，两者是同一个值。
-     * 这里能改的只有聊天栏那一份，<b>TTS 念的仍然是整句</b>。
-     * 那个包由 Verity 自己的 {@code PlayTtsPayload.handle} 处理，
-     * Forge 没有任何客户端事件能看到它，本模组也拿不到它的解包逻辑——
-     * 详见 {@link PromptOverride} 顶部关于「为什么只做到这一步」的说明。
-     * <p>换句话说：这个方法的目的是<b>不要在聊天栏里露出英文</b>，
-     * 不是修好语音。
+     * <h3>正常情况下它什么都不做</h3>
+     * 服务端的 {@code PlayerListChatMixin} 已经在广播前截过一刀，
+     * 所以到这里的消息通常已经不含 {@code |||}，本方法会原样返回。
+     * 走到「真的动刀」这一步，意味着服务端那道注入失效了。
+     *
+     * <h3>它以前被写成了「读侧的事」</h3>
+     * 旧注释说 TTS 那一半修不了，所以这里只管聊天栏。那个结论已经作废：
+     * 服务端的 {@code AiManagerTtsMixin} 现在会把英文段单独交给 TTS。
+     * <p>本方法仍然只管「不要在聊天栏里露出英文」，这与它当初的定位一致；
+     * 变的只是「谁负责它」——从主逻辑降级成了兜底。
      *
      * <h3>三种输入</h3>
      * <ol>
