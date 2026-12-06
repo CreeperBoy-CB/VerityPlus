@@ -1,63 +1,40 @@
 package com.cb2495.verityplus.prompt;
 
 /**
- * 自定义提示词（{@code verity.md}）与本模组关系的集中说明。
+ * 自定义提示词（{@code verity.xml}）与本模组关系的集中说明，以及 Mixin 观察点的落地实现。
  *
- * <h3>现状：提示词<b>换不掉</b>，能做的只有聊天栏那一半</h3>
- * 目标是用 {@code verity.md} 替代 Verity 内置的 {@code verity.xml}。
- * 这件事在 Forge 1.20.1 上做不到。下面把查到的东西按证据强度记下来，
- * 免得以后重复踩。
+ * <h3>现状</h3>
+ * 本模组通过 {@code varmite.verityplus.mixin.AiApiPromptMixin} 挂在 Verity 的 AI 管线上。
+ * 目前<b>只观察、不修改</b>：把关键数据打进日志，用来判断后续每一步该怎么做。
+ * 真正的接管（替换提示词、切掉 TTS 段）破坏性大得多，分开做。
  *
- * <h3>为什么换不掉</h3>
- * <ol>
- *   <li><b>提示词在服务端拼</b>。{@code AiAPI.getSystemPrompt} 在服务端的
- *       AI 调用链里运行，API 请求也是服务端发的。本模组的 {@code mods.toml}
- *       写的是 {@code side = "CLIENT"}，服务端根本不加载。</li>
- *   <li><b>取资源的方式是"自己类"的 classloader</b>。原版调的是
- *       {@code PromptBuilder.class.getResourceAsStream("/prompts/verity.xml")}。
- *       {@code Class.getResourceAsStream} 只看<b>这一个类所属的</b> classloader，
- *       而 Forge 给每个模组独立的 {@code TransformingClassLoader}。
- *       实测：两个 jar 各自带同名资源时，A 的类永远读到 A 的那份；
- *       即使把两个 jar 塞进同一个 classloader，也是按 classpath 顺序取<b>第一个</b>，
- *       "后加载的覆盖先加载的"不成立。</li>
- *   <li><b>方法替换这条路也不通</b>。{@code getSystemPrompt} 是
- *       {@code private static}、没有扩展点；{@code MethodHandleNatives} 在
- *       OpenJDK（Temurin 17/21/26、Zulu 17/21 都验过）里<b>没有</b>能原地重定义方法的入口
- *       ——那是 Android ART 的扩展，不是 OpenJDK 的。</li>
- *   <li><b>Mixin 也救不了</b>。Mixin 本身在 Forge 1.20.1 里是有的
- *       （GeckoLib 这类模组的 jar 里就带 {@code MixinConfigs} 清单项），但
- *       0.8.5 的 {@code MixinPlatformAgentMinecraftForge.getMixinContainers()}
- *       <b>直接 return null</b>，ModLauncher 下普通模组的 mixin 配置没有任何代码去读。</li>
- * </ol>
- *
- * <h3>已经做到的那一半</h3>
- * {@code |||} 双语格式的显示侧由 {@code ChatFilter.splitBilingual} 处理：
- * 聊天栏只留前半段，并剥掉残留的 {@code [表情]} / {@code [sound:...]}。
- * <p><b>TTS 仍然念整句</b>：{@code AiManager.queryAI} 把同一个字符串既发给
- * {@code PlayTtsPayload}（TTS）、又发进聊天栏，两者是同一个值。
- * 那个包由 Verity 自己的 {@code PlayTtsPayload.handle} 消费
- * （{@code ctx.setPacketHandled(true)} 无条件吃掉），Forge 没有客户端事件
- * 能拦到它。所以在换掉提示词之前，"聊天栏只显示中文"是有意义的；
- * 一旦真的换成双语提示词，TTS 就会把中文也念出来——这是<b>换提示词的前置代价</b>。
- *
- * <h3>占位符：已经核对过，完全兼容</h3>
- * {@code verity.md} 用到的 9 个占位符全部是 {@code AiAPI} 现有
- * {@code Map.ofEntries} 的键：
+ * <h3>已验证的事实（实机日志，不是推演）</h3>
  * <ul>
- *   <li>{@code {NAME}}、{@code {RELATIONSHIP}}、{@code {CUSTOM_PERSONALITY}}</li>
- *   <li>{@code {current_karma}}（旧模板叫 {@code {KARMA}}）</li>
- *   <li>{@code {DEMON_LOOSE}}、{@code {EXPRESSIONS}}</li>
- *   <li>{@code {WORLD_CONTEXT}}、{@code {PERMANENT_MEMORIES}}、
- *       {@code {current_formatted_date}}</li>
+ *   <li>Forge 1.20.1 <b>会</b>加载模组自带的 mixin：{@code verityplus.mixins.json}
+ *       被读到、被应用，没有任何报错。</li>
+ *   <li>{@code remap = false} 加手写描述符可以工作，不需要 refmap。
+ *       （日志里那条 {@code Reference map 'verityplus.refmap.json' could not be read}
+ *       是无害的：本来就没打算生成它。）</li>
+ *   <li>{@code AiAPI.getSystemPrompt} 能被注入，实测提示词长度为 8708。
+ *       对照：改后的 {@code verity.xml} 是 6873 字节，原版是 11049 字节，
+ *       填进世界上下文和记忆后与 8708 吻合。</li>
  * </ul>
- * 旧模板里有、新模板不需要的两个：{@code {FIRST_FACE}}、{@code {MESSAGE_LENGTH}}。
- * 也就是说<b>只要能把文件换掉，填充层本身不用改</b>——障碍只在"怎么换掉文件"。
  *
- * <h3>如果哪天有了办法</h3>
- * 唯一的干净路径是<b>取得作者授权后直接替换 Verity jar 内的
- * {@code /prompts/verity.xml}</b>。换的时候注意：文件名仍叫 {@code .xml}、
- * 内容是 Markdown；原版只是把读出的文本当字符串做占位符替换，
- * 不按 XML 解析，所以不会崩。
+ * <h3>曾经判断错的地方（留作教训）</h3>
+ * 本项目一度断言「普通模组的 mixin 配置在 ModLauncher 下没有任何代码去读」，
+ * 依据是 Mixin 0.8.5 源码里 {@code MixinPlatformAgentMinecraftForge.getMixinContainers()}
+ * 直接 {@code return null}。这个推断是错的：真机上配置确实被加载了。
+ * 读源码能排除可能性，但不能替代一次真实验证。
+ *
+ * <h3>为什么手动改 jar 仍然是当前唯一可用的提示词替换手段</h3>
+ * 不是因为拦截不到——拦截已经验证可行——而是因为<b>换文件比改返回值更难拿到</b>：
+ * <ul>
+ *   <li>资源覆盖不可行：{@code PromptBuilder.class.getResourceAsStream("/prompts/verity.xml")}
+ *       只看 Verity 自己的 classloader，别的模组放的同名文件读不到；</li>
+ *   <li>替换返回值可行但需要本模组自己持有整份提示词，以及全部占位符的填充逻辑。
+ *       占位符本身是兼容的：{@code verity.xml} 用的 9 个键全部是
+ *       {@code AiAPI} 现有 {@code Map.ofEntries} 的子集。</li>
+ * </ul>
  */
 public final class PromptOverride {
 
@@ -65,4 +42,367 @@ public final class PromptOverride {
 
     /** 双语分隔符。自定义提示词要求：前半段显示、后半段朗读。 */
     public static final String SEPARATOR = "|||";
+
+    /**
+     * 日志前缀。
+     * <p>全部用 ASCII，方便在日志里 {@code grep}——Windows 上日志文件是 GBK，
+     * 搜中文经常搜不到，这个教训踩过好几次。
+     */
+    private static final String TAG = "[VerityPlus][AI] ";
+
+    /**
+     * 是否输出诊断日志。
+     * <p>保持开启：这几行是排查「分流有没有生效」的唯一线索，
+     * 而且一次对话只有两三行，不会刷屏。
+     * <p>另外 {@code MixinSelfCheck} 会在长时间没有 {@code displayComponent} 命中时
+     * 主动告警——那依赖这里的日志能够对上。
+     */
+    private static final boolean OBSERVE = true;
+
+    /**
+     * {@code AiAPI.getSystemPrompt} 返回时的回调。
+     * <p>只记录长度和几个动态值，不改返回值。
+     *
+     * @param prompt       最终交给模型的系统提示词；可能为 null
+     * @param currentDay   游戏内第几天
+     * @param currentKarma 好感度
+     * @param demonLoose   恶魔是否脱困
+     */
+    public static void onSystemPromptBuilt(String prompt, long currentDay, float currentKarma, boolean demonLoose) {
+        MixinSelfCheck.noteSystemPrompt();
+        if (!OBSERVE) return;
+        try {
+            int length = prompt == null ? -1 : prompt.length();
+            // 只打长度。这一条信息就够判断读到的是哪一份提示词：
+            // 原版 verity.xml 是 11049 字节，改后的 Markdown 版是 6873 字节，
+            // 占位符填完只会让差距更大，不会缩到分不出来。
+            // 打正文没价值——世界上下文和记忆每次都不一样，
+            // 拿它做判断反而要多花眼神去比对。
+            System.out.println(TAG + "systemPrompt len=" + length
+                    + " day=" + currentDay
+                    + " karma=" + currentKarma
+                    + " demon=" + demonLoose);
+        } catch (Throwable ignored) {
+            // 观察点绝不能因为自己出错影响游戏
+        }
+    }
+
+    /**
+     * {@code AiAPI.processInlineTags} 返回时的回调。
+     * <p>想回答的问题是：二段式回复里的 {@code |||} 到这一层<b>还在不在</b>。
+     * <ul>
+     *   <li>输入有分隔符、输出也有 → 说明 Verity 不拆，最终靠本模组的
+     *       {@code ChatFilter} 在客户端截断；</li>
+     *   <li>输入有、输出没有 → 说明 Verity 自己就切掉了，那
+     *       {@code ChatFilter} 那段是多余的（但无害）；</li>
+     *   <li>输入输出都没有 → 模型这一轮本来就没输出双语。</li>
+     * </ul>
+     * 这个判断决定了后续要不要把截断搬到服务端来做。
+     *
+     * @param input  模型原始回复
+     * @param output 处理后、即将进聊天栏的文本
+     */
+    public static void onInlineTagsProcessed(String input, String output) {
+        if (!OBSERVE) return;
+        try {
+            boolean inHasSep = input != null && input.contains(SEPARATOR);
+            boolean outHasSep = output != null && output.contains(SEPARATOR);
+            System.out.println(TAG + "inlineTags in:" + describe(input)
+                    + " out:" + describe(output)
+                    + " sepIn=" + inHasSep + " sepOut=" + outHasSep);
+        } catch (Throwable ignored) {
+            // 同上
+        }
+    }
+
+    /**
+     * 只保留给聊天栏看的那一段，丢掉 TTS 段。
+     *
+     * <h3>它为什么是服务端的事</h3>
+     * Verity 的 {@code AiManager.queryAI} 拿着<b>同一个</b>字符串分两路走：
+     * 一路塞进 {@code PlayTtsPayload} 送给客户端念，一路广播成聊天栏消息。
+     * 我们只能改后者的来源。
+     * <p>改在 {@code processInlineTags} 而不是客户端，是因为那是模型输出之后的
+     * 第一站，而且聊天栏消息由服务端广播——在这里切一次，所有客户端看到的都干净。
+     *
+     * <h3>已知的局限：TTS 仍然念整句</h3>
+     * {@code PlayTtsPayload} 里的文本不受本方法影响，所以语音里还是
+     * 「中文 ||| 英文」。要修那一半得拦 {@code AiManager} 或客户端的
+     * {@code TTSHandler}，破坏性更大，单独做。
+     *
+     * <h3>三种输入</h3>
+     * <ol>
+     *   <li>没有 {@code |||}：原样返回，一个字符都不改；</li>
+     *   <li>有 {@code |||}：取前半段，压平空白；</li>
+     *   <li>前半段切完是空的：返回 {@code ...}，不要留一条空消息。</li>
+     * </ol>
+     * <p>表情与声音标签<b>不在这里删</b>：{@code processInlineTags} 做这件事
+     * 比我们做得好——它认得 Verity 的真实表情变体，还会真的去切换表情、播声音。
+     * 我们只在它返回之后切尾巴。
+     *
+     * @param text {@code processInlineTags} 的返回值
+     * @return 裁掉 TTS 段之后的文本
+     */
+    public static String displayOnly(String text) {
+        if (text == null || text.isEmpty()) return text;
+        int cut = text.indexOf(SEPARATOR);
+        if (cut < 0) return text;
+
+        // 去掉分隔符前多出来的空白，避免聊天栏里留个尾随空格
+        String display = text.substring(0, cut).strip();
+        if (display.isEmpty()) return "...";
+
+        if (OBSERVE) {
+            try {
+                System.out.println(TAG + "displayOnly len" + text.length() + " -> len" + display.length());
+            } catch (Throwable ignored) {
+                // 日志失败不影响返回
+            }
+        }
+        return display;
+    }
+
+    // ============================================================
+    // TTS 与聊天栏分开取值
+    // ============================================================
+
+    /**
+     * 从双语文本里取给 TTS 念的那一段。
+     *
+     * <h3>为什么 TTS 要英文</h3>
+     * {@code verity.xml} 的约定就是「第二段是纯英文，给 TTS」。
+     * Verity 的 TTS 引擎（Groq 的 orpheus-v1-english、Kokoro、Cartesia）
+     * 都是按英文调的；念中文要么串音要么直接失败。
+     *
+     * <h3>三种输入</h3>
+     * <ol>
+     *   <li>没有 {@code |||}：原样返回。这一条覆盖了 Verity 硬编码的台词
+     *       （「Ouch」「IT BURNS」「The darkness... it's gone.」），
+     *       它们本来就只有英文，不需要处理；</li>
+     *   <li>有 {@code |||}：取后半段，并剥掉可能残留的方括号标签——
+     *       模板明确要求 TTS 段不能有标签，但模型偶尔会写；</li>
+     *   <li>后半段是空的：退回前半段。宁可念中文，也不要让 TTS 一言不发。</li>
+     * </ol>
+     *
+     * @param text {@code PlayTtsPayload} 的原始文本
+     * @return 交给 TTS 的文本
+     */
+    public static String speechOnly(String text) {
+        MixinSelfCheck.noteSpeech();
+        if (text == null || text.isEmpty()) return text;
+        int cut = text.indexOf(SEPARATOR);
+        if (cut < 0) return text;
+
+        String speech = text.substring(cut + SEPARATOR.length()).strip();
+        // TTS 段不该有标签，但模型偶尔会写，剥干净免得念出「sound」
+        speech = speech.replaceAll("\\[[^\\]]*]", "").strip();
+        if (speech.isEmpty()) speech = text.substring(0, cut).strip();
+        if (speech.isEmpty()) return text;
+
+        if (OBSERVE) {
+            try {
+                System.out.println(TAG + "speechOnly len" + text.length() + " -> len" + speech.length());
+            } catch (Throwable ignored) {
+                // 同上
+            }
+        }
+        return speech;
+    }
+
+    /**
+     * 聊天栏广播前的最后一道筛选：只处理 Verity 自己那句台词。
+     *
+     * <h3>为什么这里比 TTS 那边危险得多</h3>
+     * 这是 {@code PlayerList.broadcastSystemMessage} 的入口，
+     * <b>整个游戏</b>的系统消息都走它——别的模组、服务端提示、指令反馈。
+     * 一个判断失误就会把别人的消息改坏。
+     *
+     * <h3>筛选规则（四条全中才动手）</h3>
+     * <ol>
+     *   <li>以 {@code <Verity名字>} 开头——名字<b>从 Verity 的配置里读</b>，
+     *       不是硬编码的 "Verity"。玩家在配置里改了称呼之后，这里会跟着变；</li>
+     *   <li>紧跟在名字后面的是一个空格（Verity 的拼接格式是
+     *       {@code "<" + name + "> " + answer}）；</li>
+     *   <li>文本里有 {@code |||}；</li>
+     *   <li>分隔符<b>在名字之后</b>——防止把正文里的尖括号当成前缀。</li>
+     * </ol>
+     * 任何一条不满足就原样返回。
+     * <p>读不到配置（Verity 没装、字段改名）时<b>不做任何处理</b>：
+     * 宁可不截断，也不能因为认错了名字去改别人的消息。
+     *
+     * <h3>为什么用 Component 而不是 String</h3>
+     * 参数类型是 {@code Component}，而且 Verity 的恶魔形态那条消息带样式
+     * （红色斜体）。所以不是重建一个纯文本组件，而是保留原有样式：
+     * 切成「前缀 + 截断后的正文」两部分再拼回去。
+     *
+     * @param message 原始广播消息
+     * @return 截断后的消息；不该处理时原样返回
+     */
+    public static net.minecraft.network.chat.Component displayComponent(
+            net.minecraft.network.chat.Component message) {
+        MixinSelfCheck.noteDisplay();
+        if (message == null) return null;
+        try {
+            String full = message.getString();
+            if (full == null || full.isEmpty()) return message;
+
+            // Verity 的说话前缀，形如 "<Verity> "。取不到就不处理
+            String prefix = veritySpeakerPrefix();
+            if (prefix == null || !full.startsWith(prefix)) return message;
+
+            int cut = full.indexOf(SEPARATOR, prefix.length());
+            if (cut < 0) return message;
+
+            String kept = full.substring(0, cut).strip();
+            if (kept.length() <= prefix.length()) return message;
+
+            if (OBSERVE) {
+                try {
+                    System.out.println(TAG + "displayComponent len" + full.length()
+                            + " -> len" + kept.length() + " prefix=" + prefix);
+                } catch (Throwable ignored) {
+                    // 日志失败不影响返回
+                }
+            }
+            return truncate(message, kept.length());
+        } catch (Throwable ignored) {
+            // 这条路径上任何异常都必须让原消息通过，不能把游戏搞坏
+            return message;
+        }
+    }
+
+    /**
+     * 按字符数截断一个组件树，<b>保留每个片段自己的样式</b>。
+     *
+     * <h3>为什么不能直接 {@code Component.literal(text).setStyle(rootStyle)}</h3>
+     * Verity 的恶魔形态那条消息是<b>两层</b>的：
+     * <pre>
+     * 根组件  "&lt;Verity&gt; "   : DARK_RED + BOLD
+     * └ 子组件 answer        : RED + ITALIC
+     * </pre>
+     * 如果把整条压成纯文本、再套根组件的样式，正文会从「红色斜体」变成
+     * 「暗红加粗」——颜色和字形都错，而且只有恶魔形态才看得出来，
+     * 平时测不出来。
+     * <p>所以这里按深度优先遍历组件树，逐段累加字符数，
+     * 截到目标长度为止；每个保留的片段都带上<b>它自己的</b>样式。
+     *
+     * <h3>为什么要按一个字符一个字符地加</h3>
+     * 不用 {@code String.substring} 再用 {@code literal} 重建——那样又回到
+     * 「样式归谁」的问题。这里直接按需切出子串，但样式取自它所在的那个组件。
+     *
+     * @param source 原始组件树
+     * @param limit  要保留的字符数（按 {@link net.minecraft.network.chat.Component#getString()} 计）
+     * @return 截断后的组件；截不出东西时返回 {@code "..."}
+     */
+    private static net.minecraft.network.chat.Component truncate(
+            net.minecraft.network.chat.Component source, int limit) {
+        net.minecraft.network.chat.MutableComponent result =
+                net.minecraft.network.chat.Component.empty();
+        int[] remaining = {limit};
+        appendTruncated(source, result, remaining);
+        if (result.getString().isEmpty()) {
+            return net.minecraft.network.chat.Component.literal("...");
+        }
+        return result;
+    }
+
+    /** 深度优先：先取本段的自有文本，再补子组件，累计到用完 {@code remaining[0]} 为止。 */
+    private static void appendTruncated(net.minecraft.network.chat.Component source,
+                                        net.minecraft.network.chat.MutableComponent sink,
+                                        int[] remaining) {
+        if (remaining[0] <= 0) return;
+
+        String own = ownText(source);
+        if (!own.isEmpty()) {
+            int take = Math.min(own.length(), remaining[0]);
+            sink.append(net.minecraft.network.chat.Component
+                    .literal(own.substring(0, take))
+                    .setStyle(source.getStyle()));
+            remaining[0] -= take;
+            if (remaining[0] <= 0) return;
+        }
+
+        for (net.minecraft.network.chat.Component child : source.getSiblings()) {
+            if (remaining[0] <= 0) return;
+            appendTruncated(child, sink, remaining);
+        }
+    }
+
+    /**
+     * 一个组件<b>自己</b>的文本，不含子组件。
+     * <p>没有公开 API 能直接拿这个，所以从 {@code getContents()} 里取。
+     * <p><b>1.20.1 里这个类叫 {@code LiteralContents}</b>（record，取值方法
+     * {@code text()}）。1.21 之后改名叫 {@code PlainTextContents}——
+     * 写代码时别按新版本的记忆来，会编译不过。
+     * <p>其它内容类型（可翻译文本、记分板引用、NBT 等）Verity 的消息都用不到。
+     * 真遇到时返回空串，表示「这一段没有自有文本」，外层会继续处理子组件。
+     */
+    private static String ownText(net.minecraft.network.chat.Component component) {
+        net.minecraft.network.chat.ComponentContents contents = component.getContents();
+        if (contents instanceof net.minecraft.network.chat.contents.LiteralContents literal) {
+            return literal.text();
+        }
+        return "";
+    }
+
+    /**
+     * Verity 在聊天里的说话前缀，形如 {@code <Verity> }（带尾随空格）。
+     * <p>名字来自 Verity 配置的 {@code VERITY_CUSTOM_NAME}：玩家改了称呼，
+     * 聊天栏里的前缀也跟着变。空值或 {@code "null"} 时按默认名 {@code Verity} 处理，
+     * 这与 {@code AiManager} 自己的兜底逻辑一致（它也是
+     * {@code if (name == null || name.isBlank()) name = "Verity";}）。
+     * <p>读不到配置时返回 {@code null}，调用方据此跳过整个处理。
+     *
+     * <h3>为什么用反射读</h3>
+     * 本项目不 import Verity 的类，避免编译期绑定到某个版本。
+     * 这条路走的是已有的 {@code VeritySpec}，它内部就是反射。
+     * <p>但 {@code VeritySpec} 依赖 {@code Minecraft.getInstance()}（读配置要 gameDirectory），
+     * 而本方法运行在<b>服务端线程</b>上。所以这里不能用它——直接读
+     * {@code ForgeConfigSpec.ConfigValue} 更快也更安全。
+     */
+    private static String veritySpeakerPrefix() {
+        String cached = speakerPrefixCache;
+        if (cached != null) return cached;
+        try {
+            Class<?> configClass = Class.forName("varmite.verity.VerityConfig");
+            java.lang.reflect.Field field = configClass.getDeclaredField("VERITY_CUSTOM_NAME");
+            field.setAccessible(true);
+            Object entry = field.get(null);
+            String name = "";
+            if (entry instanceof net.minecraftforge.common.ForgeConfigSpec.ConfigValue<?> value) {
+                Object raw = value.get();
+                name = raw == null ? "" : String.valueOf(raw).strip();
+            }
+            // 与 AiManager 的兜底保持一致
+            if (name.isEmpty() || "null".equals(name)) name = "Verity";
+            String prefix = "<" + name + "> ";
+            speakerPrefixCache = prefix;
+            return prefix;
+        } catch (Throwable t) {
+            // 读不到就不处理，宁可少截一次，也不能改错别人的消息
+            if (OBSERVE) {
+                try {
+                    System.out.println(TAG + "cannot read VERITY_CUSTOM_NAME, chat truncation skipped: " + t);
+                } catch (Throwable ignored) {
+                    // 忽略
+                }
+            }
+            return null;
+        }
+    }
+
+    /**
+     * 说话前缀的缓存。
+     * <p>为什么可以缓存：它只在游戏启动时读一次配置，运行期不变。
+     * 但如果玩家在配置界面里改了名字，缓存就过期了——代价是这一局里
+     * 聊天栏不截断（而不是截错），可以接受。
+     * <p>用 {@code volatile}：{@code broadcastSystemMessage} 可能在多个线程上被调用。
+     */
+    private static volatile String speakerPrefixCache;
+
+    /** 把一段文本压成「长度 + 有没有分隔符」的可读形式。 */
+    private static String describe(String text) {
+        if (text == null) return "null";
+        return "len" + text.length();
+    }
 }
