@@ -406,6 +406,25 @@ public final class PromptOverride {
      * 而本方法运行在<b>服务端线程</b>上。所以这里不能用它——直接读
      * {@code ForgeConfigSpec.ConfigValue} 更快也更安全。
      */
+    /**
+     * 这条文本是不是 Verity 自己在说话（形如 {@code <Verity> ...}）。
+     *
+     * <h3>为什么需要这个判断</h3>
+     * {@code |||} 只是三个竖线，<b>玩家也能打出来</b>。
+     * 曾经在 {@code ChatFilter} 里只按「含不含 {@code |||}」决定要不要截断，
+     * 结果玩家发一句含 {@code |||} 的话，后半句会被直接删掉：
+     * 输入 {@code 你的|||前允许出现英文专有名词吗}，聊天栏只剩 {@code 你的}。
+     * <p>所以凡是要动 {@code |||} 的地方，都必须先确认这条消息的发出者是 Verity。
+     *
+     * @param text 消息全文
+     * @return 是 Verity 的消息返回 {@code true}；前缀读不到时返回 {@code false}
+     */
+    public static boolean looksLikeVerity(String text) {
+        if (text == null || text.isEmpty()) return false;
+        String prefix = veritySpeakerPrefix();
+        return prefix != null && text.startsWith(prefix);
+    }
+
     private static String veritySpeakerPrefix() {
         String cached = speakerPrefixCache;
         if (cached != null) return cached;

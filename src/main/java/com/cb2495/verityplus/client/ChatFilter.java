@@ -77,24 +77,29 @@ public class ChatFilter {
         //
         // 这一条<b>不</b>看 isUserEnabled()：关掉中文翻译时聊天栏回到 Verity
         // 原文，但"把 ||| 后面那半段英文塞进聊天栏"从来就不是玩家想要的原文。
-        // 它只在消息<b>确实</b>带分隔符时才动手，其余消息一个字节都不碰。
         //
         // 为什么不用 event 的 chat type 去排除 actionbar：1.20.1 的
         // ClientChatReceivedEvent 只暴露 message / boundChatType / sender / isSystem()，
         // actionbar 与聊天共用同一个事件，分流信息在<b>包里</b>（ClientboundSystemChatPacket
         // 的 overlay 标志），事件拿不到。而 isSystem() 只判断 sender 是否等于
-        // Util.NIL_UUID，区分不出两者。所以这里按"消息自己有没有 |||"判断——
-        // 无论如何都是一条模型回复才会带的标记，比猜 chat type 可靠。
-        String display = splitBilingual(text);
-        if (!display.equals(text)) {
-            event.setMessage(styled(display, message));
-            // 截断之后继续往下走，这里<b>不能</b> return。
-            // Verity 的 "ERROR: {json}" 报错也走这个事件，
-            // 提前 return 会让排在 NORMAL 的 ErrorChatHandler 收不到，
-            // 「余额不足」「Key 无效」「记忆文件坏了」这几条提示会全部失效。
-            // 后面的流程按新的文本重新取一次，与截断后的内容保持一致。
-            message = event.getMessage();
-            text = display;
+        // Util.NIL_UUID，区分不出两者。
+        //
+        // <b>必须确认这条消息是 Verity 说的。</b>
+        // 曾经这里只判断"含不含 |||"就动手，结果玩家打一句
+        // 「你的|||前允许出现英文专有名词吗」，聊天栏里只剩「你的」——
+        // ||| 只是三个竖线，玩家也能输入，它不是模型专属的标记。
+        if (PromptOverride.looksLikeVerity(text)) {
+            String display = splitBilingual(text);
+            if (!display.equals(text)) {
+                event.setMessage(styled(display, message));
+                // 截断之后继续往下走，这里<b>不能</b> return。
+                // Verity 的 "ERROR: {json}" 报错也走这个事件，
+                // 提前 return 会让排在 NORMAL 的 ErrorChatHandler 收不到，
+                // 「余额不足」「Key 无效」「记忆文件坏了」这几条提示会全部失效。
+                // 后面的流程按新的文本重新取一次，与截断后的内容保持一致。
+                message = event.getMessage();
+                text = display;
+            }
         }
 
         // 玩家在 VerityPlus 配置界面里关掉了聊天翻译：整条链路不碰，
