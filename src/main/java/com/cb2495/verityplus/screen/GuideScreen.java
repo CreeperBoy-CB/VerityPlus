@@ -33,19 +33,24 @@ import java.util.List;
 /**
  * 引导教程界面。
  *
- * <h3>五页</h3>
+ * <h3>页序</h3>
  * <pre>
- * 欢迎页 → 第 1 步 → … → 第 3 步 → 结束页
+ * 欢迎页 → [测试版提醒页] → 第 1 步 → … → 第 3 步 → 结束页
  * </pre>
  * 欢迎页已有真实文案（见 {@link #renderStartText}）；三步是真实内容（选提供商、
  * 填 API Key、选模型），走完第 3 步直接进结束页。
+ * <p>方括号里的测试版提醒页<b>只在装了 Modpack Helper 时</b>出现（见
+ * {@link #betaNoticeNeeded()}）：没装那个模组就只是个单独的模组，
+ * 谈不上「整合包版本在测试」。这一页不占 {@code GameState.STEPS} 的名额，
+ * 往回翻一步是欢迎页，往前一步是第 1 步。
  * <p>思考深度、语音、语言等后续主题还没做，等做的时候把 {@code GameState.STEPS}
  * 调大、再给新步号补内容即可，进度条与页码都跟着 {@code STEPS} 走。
  *
  * <h3>按钮</h3>
  * <ul>
  *   <li>左上角「←」—— 每一页都显示，回到上一页。欢迎页上等同「跳过」；</li>
- *   <li>主按钮 —— 欢迎页是「开始」，中间步骤是「继续」，结束页是「完成」；</li>
+ *   <li>主按钮 —— 欢迎页是「开始」，测试版提醒页是「确定」，中间步骤是「继续」，
+ *       结束页是「完成」；</li>
  *   <li>「跳过」—— 只在欢迎页显示，放在主按钮下方；</li>
  *   <li>「导入旧存档」—— 只在欢迎页、且装了 Modpack Helper 时显示，
  *       放在「跳过」下方，打开那边的旧存档导入界面。</li>
@@ -126,10 +131,18 @@ public class GuideScreen extends Screen {
     /** 「2/5」的颜色（灰色）。 */
     private static final int PROGRESS_COLOR = 0xFF888888;
 
-    /** 页面位置：欢迎页、中间的第 1..STEPS 步、结束页。 */
+    /** 页面位置：欢迎页、测试版提醒页、中间的第 1..STEPS 步、结束页。 */
     private enum Position {
         /** 欢迎页。 */
         START,
+        /**
+         * 测试版提醒页：欢迎页与第 1 步之间的中间页。
+         * <p>只在装了 Modpack Helper 时出现（装了整个整合包才有「版本」可选），
+         * 内容是提醒玩家当前整合包版本仍在测试中、与视频教程可能不符。
+         * <p>它<b>不是</b>正式步骤：不占 {@link GameState#STEPS} 的名额，
+         * 进度条在这一页仍处于「未展开」，往回翻一步是欢迎页。
+         */
+        BETA_NOTICE,
         /** 正式步骤。 */
         STEP,
         /** 结束页。 */
@@ -626,9 +639,14 @@ public class GuideScreen extends Screen {
         }
 
         // 进入本页就落盘：玩家在这里直接关游戏也能正确记住进度。
-        // 这一段决定了状态文件里写什么，改动时要与 fromCurrentPage 同步。
+        // 这段决定了状态文件里写什么，改动时要与 fromCurrentPage 同步。
+        // 测试版提醒页与欢迎页写同一种状态（原因见那个 case 的注释），
+        // 所以 fromCurrentPage 读回来时它就是欢迎页，不需要单独的入口。
         switch (position) {
             case START -> GameState.enterStart();
+            // 测试版提醒页不是正式步骤：记成「还在欢迎页」，玩家在这一页关掉游戏，
+            // 下次启动直接重进欢迎页，不会被问「是否继续」（那一页本来就没填任何东西）
+            case BETA_NOTICE -> GameState.enterStart();
             case STEP -> GameState.enterStep(step);
             case FINISH -> GameState.enterFinish();
         }
@@ -637,6 +655,8 @@ public class GuideScreen extends Screen {
 
         // 左上角「←」：每一页都有。欢迎页上它没有上一页，等同「跳过」。
         // 从左边缘滑入：记下最终位置，每帧按入场进度加偏移。
+        // 测试版提醒页的上一页是欢迎页，所以它的 tooltip 与第 1 步一样写「上一步」，
+        // 不需要为它单开一个分支
         registerIntroWidget(this.addRenderableWidget(Button.builder(Component.literal("←"), btn -> prev())
                 .pos(BACK_BUTTON_MARGIN, BACK_BUTTON_MARGIN)
                 .size(BACK_BUTTON_WIDTH, BACK_BUTTON_HEIGHT)
@@ -644,9 +664,10 @@ public class GuideScreen extends Screen {
                         position == Position.START ? "跳过引导" : "上一步")))
                 .build()), true);
         // 主按钮文案随页面变化：
-        //   欢迎页「开始」→ 中间各步统一「继续」→ 结束页「完成」
+        //   欢迎页「开始」→ 测试版提醒页「确定」→ 中间各步「继续」→ 结束页「完成」
         Component mainLabel = switch (position) {
             case START -> Component.literal("开始");
+            case BETA_NOTICE -> Component.literal("确定");
             case STEP -> Component.literal(step == STEP_PROVIDER ? "确认" : "继续");
             case FINISH -> Component.literal("完成");
         };
@@ -730,7 +751,7 @@ public class GuideScreen extends Screen {
         // 进度条要等点了「开始」才出现；欢迎页上它一直处于未展开状态。
         // 出现动画只在真正第一次显示时播一次（appearStartMs 由 appearProgress 首帧设置），
         // 之后翻页走的是绿条推进动画，不会再「重新长一遍」。
-        barExpanded = position != Position.START;
+        barExpanded = position != Position.START && position != Position.BETA_NOTICE;
 
         // 记录到达过的最远步骤：金色细条据此上色，往回翻也不会褪色
         if (position == Position.STEP) {
@@ -748,6 +769,12 @@ public class GuideScreen extends Screen {
             case START -> {
                 // 欢迎页没有上一页：等同「跳过」
                 skip();
+                return;
+            }
+            case BETA_NOTICE -> {
+                // 上一页是欢迎页。与第 1 步退回欢迎页同理，不能走 start()：
+                // 那个工厂会清空各步骤的填写结果
+                mc.setScreen(GuideScreen.startKeepingAnswers(onFinished));
                 return;
             }
             case STEP -> {
@@ -771,7 +798,12 @@ public class GuideScreen extends Screen {
     private void next() {
         Minecraft mc = Minecraft.getInstance();
         switch (position) {
-            case START -> mc.setScreen(GuideScreen.step(1, onFinished));
+            // 欢迎页点「开始」：装了 Modpack Helper 就先过一遍测试版提醒，
+            // 否则直接进第 1 步（见 betaNoticeNeeded 的说明）
+            case START -> mc.setScreen(betaNoticeNeeded()
+                    ? new GuideScreen(Position.BETA_NOTICE, 1, onFinished)
+                    : GuideScreen.step(1, onFinished));
+            case BETA_NOTICE -> mc.setScreen(GuideScreen.step(1, onFinished));
             case STEP -> {
                 if (step == STEP_PROVIDER) {
                     // 条件不满足时按钮本来就画成灰的、悬停有 tooltip 说明原因。
@@ -3552,6 +3584,8 @@ public class GuideScreen extends Screen {
     private int targetSubSteps() {
         int done = switch (position) {
             case START -> 0;
+            // 测试版提醒页还没进正式步骤，进度条也没展开：份数就是 0
+            case BETA_NOTICE -> 0;
             case STEP -> (step - 1) * SUB_STEPS
                     + (step == STEP_PROVIDER ? providerStepSubSteps()
                     : step == STEP_API_KEY ? apiKeyStepSubSteps()
@@ -3693,6 +3727,8 @@ public class GuideScreen extends Screen {
     private String bodyText() {
         return switch (position) {
             case START -> "";
+            // 测试版提醒页有自己的绘制（renderBetaNoticeText），走不到这里
+            case BETA_NOTICE -> "";
             case STEP -> "这是引导教程第 " + step + " 步";
             case FINISH -> "配置已结束";
         };
@@ -3786,6 +3822,64 @@ public class GuideScreen extends Screen {
         // 下边界：三行按钮列的顶端（与 init 里的排法一致，这里是同一条公式）
         int top = titleRowY() + this.font.lineHeight + 16;
         int bottom = this.height - BUTTON_BOTTOM_MARGIN - (BUTTON_HEIGHT + BUTTON_GAP) * 3;
+        int y = Math.max(top, top + (bottom - top - blockHeight) / 2);
+
+        for (int i = 0; i < rows.size(); i++) {
+            centeredText(graphics, rows.get(i), centerX, y, colors.get(i));
+            y += this.font.lineHeight + TEXT_LINE_GAP;
+        }
+    }
+
+    // ---------- 测试版提醒页 ----------
+
+    /**
+     * 测试版提醒页要不要出现。
+     * <p>只在装了 Modpack Helper 时出现：那说明玩家装的是整个<b>整合包</b>，
+     * 「当前版本是测试版」「群文件里有稳定版」这些说法才成立。
+     * 只装了 Verity Plus 的玩家没有版本可挑，给他看这一页只会莫名其妙。
+     */
+    private static boolean betaNoticeNeeded() {
+        return ModpackHelperBridge.isAvailable();
+    }
+
+    /** 测试版提醒页的正文：顶部一行提示，中间四行说明。 */
+    private List<BodyLine> betaNoticeLines() {
+        List<BodyLine> lines = new ArrayList<>();
+        lines.add(new BodyLine("确认你需要体验最新测试版", COLOR_HEADING));
+        lines.add(new BodyLine("该整合包版本仍在测试中", COLOR_BODY));
+        lines.add(new BodyLine("可能包含未知的bug并且部分行为和视频教程实际不符", COLOR_BODY));
+        lines.add(new BodyLine("如果你想要体验最新版请选择此版本", COLOR_BODY));
+        lines.add(new BodyLine("否则请安装群文件内的6.99.9版本", COLOR_HINT));
+        return lines;
+    }
+
+    /**
+     * 画测试版提醒页的正文。
+     * <p>与欢迎页同一套排法：整块在「标题行下方 ~ 按钮上方」这段空白里垂直居中，
+     * 折行宽度也一样。只是这一页底下只有一行按钮，所以下边界按一行算，
+     * 否则整块会往上挤。
+     * <p>第一行是顶部提示（金色），第二行起是居中正文。
+     */
+    private void renderBetaNoticeText(GuiGraphics graphics) {
+        int centerX = this.width / 2;
+        int wrapWidth = Math.max(40, this.width - TEXT_SIDE_MARGIN * 2);
+
+        List<Integer> colors = new ArrayList<>();
+        List<FormattedCharSequence> rows = new ArrayList<>();
+        for (BodyLine line : betaNoticeLines()) {
+            for (FormattedCharSequence piece : this.font.split(Component.literal(line.text()), wrapWidth)) {
+                rows.add(piece);
+                colors.add(line.color());
+            }
+        }
+
+        int blockHeight = rows.isEmpty()
+                ? 0
+                : rows.size() * this.font.lineHeight + (rows.size() - 1) * TEXT_LINE_GAP;
+
+        int top = titleRowY() + this.font.lineHeight + 16;
+        // 下边界：这一页只有一行按钮（主按钮就是最底行）
+        int bottom = this.height - BUTTON_BOTTOM_MARGIN;
         int y = Math.max(top, top + (bottom - top - blockHeight) / 2);
 
         for (int i = 0; i < rows.size(); i++) {
@@ -3893,10 +3987,12 @@ public class GuideScreen extends Screen {
         }
     }
 
-    /** 右下角的页序指示；欢迎页与结束页没有「第几步」的概念，按位置显示。 */
+    /** 右下角的页序指示；欢迎页、测试版提醒页与结束页没有「第几步」的概念，按位置显示。 */
     private String progressText() {
         return switch (position) {
             case START -> "开始";
+            // 还没进入正式步骤，页码上仍算「开始」
+            case BETA_NOTICE -> "开始";
             case STEP -> step + " / " + GameState.STEPS;
             case FINISH -> "完成";
         };
@@ -3956,6 +4052,8 @@ public class GuideScreen extends Screen {
         // 这里的 else 分支只在出现新的 Position 时才走到，留着兜底
         if (position == Position.START) {
             renderStartText(graphics);
+        } else if (position == Position.BETA_NOTICE) {
+            renderBetaNoticeText(graphics);
         } else if (position == Position.STEP && step == STEP_PROVIDER) {
             // 输入框的边框颜色跟着校验状态走：没有结论时是选中绿
             GreenBorderedEditBox.setBorderColor(
