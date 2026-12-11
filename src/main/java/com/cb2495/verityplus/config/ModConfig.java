@@ -26,6 +26,7 @@ public final class ModConfig {
     private static final String SHOW_DEEPSEEK_HINT = "ShowDeepSeekHint";
     private static final String PRICING_HINT_INTRODUCED = "PricingHintIntroduced";
     private static final String TRANSLATE_CHAT = "TranslateChat";
+    private static final String ANALYZE_ERRORS = "AnalyzeErrors";
     private static final String SHOW_FEEDBACK_REMINDER = "ShowFeedbackReminder";
 
     /**
@@ -57,9 +58,19 @@ public final class ModConfig {
     private static final boolean DEFAULT_TRANSLATE_CHAT = true;
 
     /**
+     * 报错分析与提示的默认值。
+     * <p>默认<b>开</b>：Verity 自己只会甩一句 {@code ERROR: {json}} 或 {@code null}，
+     * 本模组把它翻成人话（Key 无效、余额不足、网络不通……）并给出下一步该做什么。
+     * 关掉之后这些全都不发，聊天栏只剩 Verity 的原文。
+     */
+    private static final boolean DEFAULT_ANALYZE_ERRORS = true;
+
+    /**
      * 反馈入口提示的默认值。
      * <p>默认<b>开</b>：只在报错之后补一句，不是周期性打扰，
      * 而且那时玩家正需要知道去哪反馈。
+     * <p><b>受 {@link #DEFAULT_ANALYZE_ERRORS} 管辖</b>：那个总开关关掉时，
+     * 这一条也不会出现——它本来就是报错分析的一部分。
      */
     private static final boolean DEFAULT_SHOW_FEEDBACK_REMINDER = true;
 
@@ -90,6 +101,7 @@ public final class ModConfig {
         public static final boolean SHOW_SPONSOR = DEFAULT_SHOW_SPONSOR;
         public static final boolean SHOW_DEEPSEEK_HINT = DEFAULT_SHOW_DEEPSEEK_HINT;
         public static final boolean TRANSLATE_CHAT = DEFAULT_TRANSLATE_CHAT;
+        public static final boolean ANALYZE_ERRORS = DEFAULT_ANALYZE_ERRORS;
         public static final boolean SHOW_FEEDBACK_REMINDER = DEFAULT_SHOW_FEEDBACK_REMINDER;
         public static final boolean PROMPT_ENHANCED = DEFAULT_PROMPT_ENHANCED;
         public static final boolean COMPACT_MEMORY = DEFAULT_COMPACT_MEMORY;
@@ -142,6 +154,7 @@ public final class ModConfig {
         boolean showDeepSeekHint = DEFAULT_SHOW_DEEPSEEK_HINT;
         boolean pricingHintIntroduced = DEFAULT_PRICING_HINT_INTRODUCED;
         boolean translateChat = DEFAULT_TRANSLATE_CHAT;
+        boolean analyzeErrors = DEFAULT_ANALYZE_ERRORS;
         boolean showFeedbackReminder = DEFAULT_SHOW_FEEDBACK_REMINDER;
         boolean promptEnhanced = DEFAULT_PROMPT_ENHANCED;
         boolean compactMemory = DEFAULT_COMPACT_MEMORY;
@@ -155,6 +168,7 @@ public final class ModConfig {
             out.showDeepSeekHint = this.showDeepSeekHint;
             out.pricingHintIntroduced = this.pricingHintIntroduced;
             out.translateChat = this.translateChat;
+            out.analyzeErrors = this.analyzeErrors;
             out.showFeedbackReminder = this.showFeedbackReminder;
             out.promptEnhanced = this.promptEnhanced;
             out.compactMemory = this.compactMemory;
@@ -264,6 +278,29 @@ public final class ModConfig {
         ConfigIO.run(() -> writeToDisk(updated));
     }
 
+    // ---------- 报错分析与提示 ----------
+
+    /**
+     * 是否把 Verity 的报错翻成人话并给出下一步。默认  + "	rue" + @".
+     * <p>管的是 {@link com.cb2495.verityplus.client.ErrorChatHandler} 发出的<b>全部</b>提示：
+     * API Key 无效、余额不足、智谱限速、记忆文件损坏、网络不通，
+     * 以及由它带出来的反馈入口。
+     * <p>关掉之后 Verity 的原始报错照常显示在聊天栏，
+     * 本模组<b>一句都不加</b>——不会出现「请检查网络连接是否正常」，
+     * 也不会出现「遇到问题？……」。想要干净原版体验的玩家用这个开关。
+     */
+    public static boolean isAnalyzeErrors() {
+        return values().analyzeErrors;
+    }
+
+    /** 写入 AnalyzeErrors；文件或段落不存在时自动创建。 */
+    public static void setAnalyzeErrors(boolean value) {
+        Values updated = values().copy();
+        updated.analyzeErrors = value;
+        values = updated;
+        ConfigIO.run(() -> writeToDisk(updated));
+    }
+
     // ---------- 反馈入口提示 ----------
 
     /**
@@ -366,6 +403,8 @@ public final class ModConfig {
                     result.pricingHintIntroduced = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, TRANSLATE_CHAT)) {
                     result.translateChat = ConfigFileUtils.parseBoolean(line);
+                } else if (ConfigFileUtils.lineMatchesKey(line, ANALYZE_ERRORS)) {
+                    result.analyzeErrors = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, SHOW_FEEDBACK_REMINDER)) {
                     result.showFeedbackReminder = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, PROMPT_ENHANCED)) {
@@ -405,6 +444,8 @@ public final class ModConfig {
         ConfigFileUtils.replaceOrAddRaw(lines, SHOW_DEEPSEEK_HINT, String.valueOf(snapshot.showDeepSeekHint), SECTION);
         ConfigFileUtils.replaceOrAddRaw(lines, PRICING_HINT_INTRODUCED, String.valueOf(snapshot.pricingHintIntroduced), SECTION);
         ConfigFileUtils.replaceOrAddRaw(lines, TRANSLATE_CHAT, String.valueOf(snapshot.translateChat), SECTION);
+        ConfigFileUtils.replaceOrAddRaw(lines, ANALYZE_ERRORS,
+                String.valueOf(snapshot.analyzeErrors), SECTION);
         ConfigFileUtils.replaceOrAddRaw(lines, SHOW_FEEDBACK_REMINDER,
                 String.valueOf(snapshot.showFeedbackReminder), SECTION);
 

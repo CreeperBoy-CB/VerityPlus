@@ -1,6 +1,7 @@
 package com.cb2495.verityplus.client;
 
 import com.cb2495.verityplus.client.chat.ChatTranslator;
+import com.cb2495.verityplus.config.ModConfig;
 import com.cb2495.verityplus.config.VerityConfigManager;
 import com.cb2495.verityplus.VerityPlus;
 import com.google.gson.JsonObject;
@@ -33,6 +34,12 @@ public class ErrorChatHandler {
         if (message == null) return;
 
         String text = message.getString();
+
+        // 报错分析的总开关。关掉之后本类<b>一句都不发</b>，
+        // Verity 的原始报错照常在聊天栏显示，本模组不插一句嘴。
+        // 放在最前面而不是各个发送点上分别判断：发送点有七八个，
+        // 漏掉一处的表现就是「关了还是有提示」，玩家会以为是 bug。
+        if (!ModConfig.isAnalyzeErrors()) return;
 
         // 先认「连不上」这一类。它们没有统一的写法，见 isConnectionError 的说明，
         // 而且其中一部分根本不含 "ERROR"，所以必须排在下面的前缀判断之前。

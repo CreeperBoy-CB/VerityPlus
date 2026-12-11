@@ -135,13 +135,30 @@ public final class VerityPlusConfigScreen {
                 .build());
 
         category.option(Option.<Boolean>createBuilder()
+                .name(Component.literal("报错分析与提示"))
+                .description(OptionDescription.of(Component.literal(
+                        "Verity 报错时，本模组替你分析原因，并在聊天栏给出下一步该怎么做。\n\n"
+                                + "认得的情况：API Key 无效、余额不足、智谱限速或需付费、"
+                                + "聊天记忆文件损坏、网络连不上。\n"
+                                + "认不出来的错误会提示去哪里反馈。\n\n"
+                                + "关掉之后 Verity 的原始报错照常显示，"
+                                + "本模组一句都不加——包括下面那条反馈入口。\n"
+                                + "改完立刻生效。")))
+                .binding(ModConfig.Defaults.ANALYZE_ERRORS,
+                        ModConfig::isAnalyzeErrors,
+                        ModConfig::setAnalyzeErrors)
+                .controller(TickBoxControllerBuilder::create)
+                .instant(true)
+                .build());
+
+        category.option(Option.<Boolean>createBuilder()
                 .name(Component.literal("报错后提示反馈入口"))
                 .description(OptionDescription.of(Component.literal(
                         "Verity 报错之后，在聊天栏补一句该去哪反馈。\n\n"
                                 + "装了 Modpack Helper 时会先建议去 QQ 交流群，"
                                 + "再给作者仓库的 issue 入口；没装就只给 issue 入口。\n"
-                                + "连续报错时 30 秒内只提示一次，免得刷屏。\n"
-                                + "关掉之后不再提示。")))
+                                + "连续报错时 30 秒内只提示一次，免得刷屏。\n\n"
+                                + "上面的「报错分析与提示」关掉时，这一条也不会出现。")))
                 .binding(ModConfig.Defaults.SHOW_FEEDBACK_REMINDER,
                         ModConfig::isShowFeedbackReminder,
                         ModConfig::setShowFeedbackReminder)

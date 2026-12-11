@@ -52,11 +52,16 @@ public final class FeedbackReminder {
     /**
      * 收到一条 Verity 的 AI 报错、并且已经由 {@link ErrorChatHandler} 处理完之后调用。
      *
+     * <p><b>受两个开关管辖</b>：{@code AnalyzeErrors} 是总开关（关掉等于本模组不再对报错插嘴），
+     * {@code ShowFeedbackReminder} 只关这一条。两者都开才发。
+     * <p>这里自己再判一次总开关，而不是只靠 {@link ErrorChatHandler} 那边的提前 return：
+     * 调用点以后可能增加，把判断写在「真正要发」的这一层才不会漏。
+     *
      * @param delayTicks 延迟多少 tick 再发；报错本身要等 2 tick，
      *                   这里排在它<b>后面</b>
      */
     public static void showAfterError(int delayTicks) {
-        if (!ModConfig.isShowFeedbackReminder()) return;
+        if (!enabled()) return;
         if (cooldown > 0) return;
         cooldown = COOLDOWN_TICKS;
         pendingTicks = delayTicks;
@@ -69,10 +74,15 @@ public final class FeedbackReminder {
      * <p>冷却照旧，避免连不上的时候每句报错都刷两行。
      */
     public static void showNow() {
-        if (!ModConfig.isShowFeedbackReminder()) return;
+        if (!enabled()) return;
         if (cooldown > 0) return;
         cooldown = COOLDOWN_TICKS;
         deliver();
+    }
+
+    /** 总开关与这一条自己的开关都开着才发。 */
+    private static boolean enabled() {
+        return ModConfig.isAnalyzeErrors() && ModConfig.isShowFeedbackReminder();
     }
 
     /**
