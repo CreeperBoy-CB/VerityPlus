@@ -478,7 +478,7 @@ public class ModelTablePanel {
         int buttonX = boxRight - SEARCH_BUTTON_SIZE;
         int boxWidth = Math.max(60, buttonX - SEARCH_GAP - boxLeft);
 
-        EditBox box = new EditBox(this.font, boxLeft, boxY, boxWidth, SEARCH_HEIGHT,
+        EditBox box = new SearchEditBox(this.font, boxLeft, boxY, boxWidth, SEARCH_HEIGHT,
                 GuideTexts.searchHint());
         box.setMaxLength(128);
         box.setValue(query);
@@ -543,8 +543,24 @@ public class ModelTablePanel {
         Log.debug("[ModelTable] SEARCH | QUERY=" + this.query + " | HITS=" + viewRows.size());
     }
 
+    /**
+     * 把焦点交给（或收回）搜索框。
+     *
+     * <p><b>与 {@link #setFocusedCustom} 同样的道理：光调
+     * {@code searchBox.setFocused} 不够。</b>
+     * {@code AbstractContainerEventHandler.charTyped / keyPressed} 派发给
+     * {@code this.getFocused()}，而那个槽位要由屏幕的 {@code setFocused}
+     * 去填。只改控件自己的 {@code focused} 布尔值，屏幕那边还是 {@code null}，
+     * 表现就是「看起来聚焦了、但打字没反应」。
+     * <p>之前这里少了同步，所以搜索框的 {@code needsHint()} 也永远为
+     * {@code false}（它要求 {@code isFocused()}），提示自然画不出来。
+     *
+     * @param focused 是否要聚焦
+     */
     private void setFocusedSearch(boolean focused) {
-        if (searchBox != null) searchBox.setFocused(focused);
+        if (searchBox == null) return;
+        searchBox.setFocused(focused);
+        if (focusSink != null) focusSink.accept(focused ? searchBox : null);
     }
 
     /** 焦点是否在搜索框上（屏幕那边据此决定 Esc 是清空搜索还是回上一步）。 */
@@ -562,7 +578,11 @@ public class ModelTablePanel {
         boolean hideSearch = noModelsMode() || (!advancedMode && hasPresets());
         if (searchBox != null) {
             searchBox.visible = !hideSearch;
-            searchBox.setFocused(hideSearch ? false : searchBox.isFocused());
+            // 隐藏时必须连屏幕侧的焦点一起收掉：只改 visible 的话，
+            // 键盘输入还会被派发给这个看不见的控件
+            if (hideSearch && searchBox.isFocused()) {
+                setFocusedSearch(false);
+            }
             searchBox.tick();
         }
         if (searchButton != null) {
@@ -875,6 +895,10 @@ public class ModelTablePanel {
         // 注解画在表格<b>外侧</b>下方，不占表格自己的可视区
         drawNotes(graphics);
         drawCustomBoxOverlay(graphics, mouseX, mouseY);
+        // 搜索框的提示<b>不在这里</b>画。
+        // 搜索框是 addRenderableWidget 挂到屏幕上的真控件，由 super.render() 绘制；
+        // 而本方法在 super.render() 之前调用，画在这里的文字会被输入框的底盖住。
+        // 由 GuideScreen 在 super.render() 之后调 drawInputHints()。
 
         // 先把表格自身的东西全部提交，再画 tooltip。
         //
@@ -886,7 +910,41 @@ public class ModelTablePanel {
         graphics.flush();
 
         drawTooltip(graphics, mouseX, mouseY);
-        drawCustomTooltip(graphics, mouseX, mouseY);
+    }
+
+    /**
+     * 在控件<b>全部画完</b>之后补画搜索框与自定义输入框的提示。
+     *
+     * <h3>为什么必须由屏幕在 super.render() 之后调</h3>
+     * 这两个输入框都是 {@code addRenderableWidget} 挂到屏幕 {@code children} 里的
+     * 真控件，由 {@code Screen.render()} 内部统一绘制。而 {@link #render} 在
+     * {@code super.render()} <b>之前</b>被调用——画在那里等于画在输入框底下，
+     * 会被它的黑底完全盖住，屏幕上一个字也看不到。
+     *
+     * <h3>为什么输入框自己不再手动 render</h3>
+     * 早先 {@code drawCustomBoxOverlay} 里手动调了一次
+     * {@code customBox.render(...)}，而它又挂在 children 里——
+     * 结果框里的字被画两遍，看起来比别处粗一圈。现在只画边框，
+     * 输入框本体交给 {@code super.render()} 画一次。
+     *
+     * <h3>提示必须自己判 visible</h3>
+     * 本类这个方法是<b>主动调用</b>的，不受控件 {@code visible} 约束。
+     * 切回基础模式时 {@code tickWidgets} 会把两个输入框都藏掉，
+     * 若这里不判，那两行灰字会留在原地。各自 {@code needsHint()} 里
+     * 已经带了 {@code visible} 条件，这里再显式挡一次，免得以后新增输入框时漏掉。
+     *
+     * @param graphics 绘制上下文
+     */
+    public void drawInputHints(GuiGraphics graphics) {
+        if (searchBox instanceof SearchEditBox search && search.visible) {
+            search.drawHint(graphics);
+        }
+        // 自定义框的提示不启用裁剪：两种布局下它的位置不同
+        // （表格底部那一行 vs 无清单时的整行宽输入框），
+        // 而 drawHint 自己只在框为空时才画，本来就不会溢出到别处。
+        if (customBox != null && customBox.visible) {
+            customBox.drawHint(graphics);
+        }
     }
 
     // ================= 基础模式：两行预设 =================
@@ -1099,13 +1157,10 @@ public class ModelTablePanel {
         // （它本来就该是 true，因为玩家在这个状态下只能填自定义模型名）。
         customSelected = true;
 
-        // 顺序与 drawCustomBoxOverlay 一致：输入框 → 边框 → 提示文字，
-        // 中间不夹 drawString（理由见那段注释）
-        customBox.render(graphics, mouseX, mouseY, 0f);
+        // 输入框本体不在这里画：它挂在屏幕 children 里，由 super.render() 画一次。
+        // 早先这里手动 render 了一次，导致框里的字被画两遍（略粗一圈）。
+        // 提示同样挪到 super.render() 之后，见 drawInputHints。
         graphics.renderOutline(x0 - 1, y, width + 2, ROW_HEIGHT, COLOR_INPUT_BORDER);
-        customBox.drawHint(graphics);
-
-        graphics.flush();
     }
 
     /**
@@ -1395,28 +1450,15 @@ public class ModelTablePanel {
         }
         if (!visible) return;
 
+        // 输入框自身与边框都不在这里画：
+        // 位置与可见性已在上面设好，输入框由 super.render() 统一绘制。
+        // 这里只画提示——但提示<b>也不能在这里画</b>：本方法在 super.render()
+        // 之前运行，文字会被输入框的黑底盖住。由 GuideScreen 在 super.render()
+        // 之后调 drawInputHints()。见那个方法的说明。
         graphics.enableScissor(x0, bodyTop(), contentRight(), tableBottomEdge() - 1);
-        // 边框与输入框<b>紧挨着</b>画，中间不夹任何 drawString。
-        // drawString 会触发 GuiGraphics 的 endBatch，把前面排队的绘制切成另一个批次；
-        // 而模组（如 ModernUI）可能接管批次提交、按自己的样式重建，
-        // 一旦边框和输入框被切到不同批次，边框就会跟着那一次提交一起变淡甚至消失。
-        // 所以顺序是：输入框 → 边框 → 提示文字（文字放最后，它自己开新批次也无所谓）。
-        customBox.render(graphics, mouseX, mouseY, 0f);
-        // 边框：选中自定义时亮起，否则与行边框同色
         graphics.renderOutline(x0 - 1, y, width + 2, ROW_HEIGHT,
                 customSelected ? COLOR_INPUT_BORDER : 0xFF555555);
-        // 提示放在最后，理由见 CustomModelEditBox.drawHint
-        customBox.drawHint(graphics);
         graphics.disableScissor();
-
-        // 输入框是自绘的，不经过控件的悬停链，所以「未选中时点它会怎样」得自己提示
-        if (!customSelected && !customValue.isEmpty()) {
-            if (mouseX >= x0 && mouseX < x0 + width && mouseY >= y && mouseY < y + ROW_HEIGHT) {
-                graphics.renderTooltip(this.font,
-                        Lang.text("model.tooltip.in_table"),
-                        mouseX, mouseY);
-            }
-        }
     }
 
     /** 悬停提示：价格明细、常见名称全称、能力说明。 */
@@ -1436,21 +1478,6 @@ public class ModelTablePanel {
         List<Component> lines = tooltipFor(row, column);
         if (lines.isEmpty()) return;
         graphics.renderTooltip(this.font, lines, java.util.Optional.empty(), mouseX, mouseY);
-    }
-
-    /** 自定义行的悬停提示。 */
-    private void drawCustomTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
-        int rowIndex = totalRowCount() - 1;
-        int y = bodyTop() + rowTopInContent(rowIndex) - scroll;
-        if (mouseY < y || mouseY >= y + ROW_HEIGHT) return;
-        if (mouseX < left + 1 || mouseX >= contentRight()) return;
-        int column = columnAt(mouseX);
-        if (column < 1) return;
-        if (customSelected) return;
-
-        graphics.renderTooltip(this.font,
-                List.of(Lang.mutable("model.tooltip.custom_input").withStyle(ChatFormatting.WHITE)),
-                java.util.Optional.empty(), mouseX, mouseY);
     }
 
     /** 鼠标落在第几列；不在任何列里时返回 {@code -1}。 */
@@ -1764,9 +1791,17 @@ public class ModelTablePanel {
             super(font, x, y, width, height, message);
         }
 
-        /** 现在是否需要补画提示（聚焦、为空）。 */
+        /**
+         * 框里是空的、并且<b>可见</b>时才显示提示。
+         * <p>{@code visible} 这一条不能少：从高级模式切回基础模式时，
+         * {@code tickWidgets} 会把输入框的 {@code visible} 置 false
+         * （它挂在屏幕 children 里，屏幕不会再画它），
+         * 而提示是本类在 {@code super.render()} 之后自己补画的，
+         * 不受 {@code visible} 约束——少了这个判断，
+         * 关掉高级模式后那行灰字会孤零零留在表格位置上。
+         */
         boolean needsHint() {
-            return getValue().isEmpty() && isFocused();
+            return getValue().isEmpty() && visible;
         }
 
         /**
@@ -1780,6 +1815,43 @@ public class ModelTablePanel {
             if (!needsHint()) return;
             graphics.drawString(Minecraft.getInstance().font,
                     GuideTexts.customHint().copy().withStyle(ChatFormatting.ITALIC),
+                    getX() + 4, getY() + (getHeight() - 8) / 2, 0xFF777777, false);
+        }
+    }
+
+    /**
+     * 搜索框，自带一行「搜索模型……」提示。
+     *
+     * <h3>为什么不靠原版 {@code EditBox} 的 {@code setHint}</h3>
+     * 原版只在<b>未聚焦且为空</b>时画 hint。看上去刚好覆盖「刚进这一页」的状态，
+     * 实践中却看不到——因为屏幕一刷新、控件重建，这一帧可能还没走到那一支，
+     * 而且聚焦后再失焦也不会重画。
+     * <p>所以和 {@link CustomModelEditBox} 一样自己控制绘制时机：
+     * <b>只要框是空的就画</b>，不管聚没聚焦。
+     * 玩家正在打字时框里已经有内容，提示自然不出现；
+     * 清空之后又会出现，正好告诉他还剩一个空框。
+     *
+     * <h3>为什么不写在 renderWidget 里</h3>
+     * 1.20.1 的 {@code GuiGraphics.drawString} 末尾会调 {@code flushIfUnmanaged()}，
+     * 在控件绘制中途调用会把之前排队的绘制提前提交，导致本页其余文字落到错的图层。
+     */
+    private static final class SearchEditBox extends EditBox {
+
+
+        SearchEditBox(Font font, int x, int y, int width, int height, Component message) {
+            super(font, x, y, width, height, message);
+        }
+
+        /** 框里是空的就该显示提示——与是否聚焦无关。 */
+        boolean needsHint() {
+            return getValue().isEmpty() && visible;
+        }
+
+        /** 在控件<b>外部</b>补画那行提示。 */
+        void drawHint(GuiGraphics graphics) {
+            if (!needsHint()) return;
+            graphics.drawString(Minecraft.getInstance().font,
+                    GuideTexts.searchHint().copy().withStyle(ChatFormatting.ITALIC),
                     getX() + 4, getY() + (getHeight() - 8) / 2, 0xFF777777, false);
         }
     }

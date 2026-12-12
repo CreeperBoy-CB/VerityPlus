@@ -298,8 +298,6 @@
   "verityplus.model.cap.supported": "支持",
   "verityplus.model.cap.unsupported": "不支持",
   "verityplus.model.cap.unknown": "未知（接口与信息表都没有给出）",
-  "verityplus.model.tooltip.in_table": "当前使用表内模型；点这里可改用自定义模型名",
-  "verityplus.model.tooltip.custom_input": "点击后在这里输入模型标识",
 
   "verityplus.tier.FAST": "快速",
   "verityplus.tier.SMART": "专家",
@@ -329,7 +327,7 @@
   "verityplus.guide.question.model": "请为 Verity 的AI大脑选择模型",
   "verityplus.guide.table.placeholder": "（请选择）",
   "verityplus.guide.table.custom": "自定义",
-  "verityplus.guide.table.custom_hint": "输入你的模型……",
+  "verityplus.guide.table.custom_hint": "输入自定义模型……",
   "verityplus.guide.table.search_hint": "搜索模型……",
   "verityplus.guide.table.note_capability": "注1：✅代表支持，❌代表不支持，未知代表不知道",
   "verityplus.guide.table.note_price": "注2：价格信息为手动收集，部分信息经过汇率换算，仅供参考，准确信息请前往API提供商文档查询，格式：输入/输出/命中",

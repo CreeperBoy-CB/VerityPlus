@@ -4115,6 +4115,12 @@ public class GuideScreen extends Screen {
             advancedCheckbox.draw(graphics, mouseX, mouseY, fadeRetained());
             advancedCheckbox.drawLabel(this.font, graphics, fadeRetained());
         }
+        // 第 3 步两个输入框（搜索框、自定义模型名）的提示同理：
+        // 它们是真控件，由上面的 super.render() 画完；提示必须排在其后，
+        // 否则被输入框的黑底盖住
+        if (position == Position.STEP && step == STEP_MODEL) {
+            modelPanel().drawInputHints(graphics);
+        }
 
         // 这里不再画黑幕：本页所有内容（文字、方块、边框）都已经按 fadeRetained()
         // 自己的 alpha 淡入，再叠一层黑幕等于把淡入做两遍。
@@ -4300,7 +4306,13 @@ public class GuideScreen extends Screen {
                     // 这里会紧接着把刚给的焦点摘掉——表现就是「点了自定义、
                     // 光标也在，但打字没反应」。
                     // 所以判据是「点完之后焦点还在不在自定义输入框上」。
-                    if (!panel.isCustomFocused()) {
+                    //
+                    // 搜索框同理：它是通过 addRenderableWidget 挂到屏幕上的真控件，
+                    // 点击由屏幕自己分发、屏幕自己设焦点。这里若紧跟着
+                    // setFocused(null)，就会把刚给的焦点摘掉——
+                    // 表现是「搜索框点进去能闪一下光标，但打不了字」，
+                    // 而且它的 isFocused() 恒为 false，聚焦时的提示也画不出来。
+                    if (!panel.isCustomFocused() && !panel.isSearchFocused()) {
                         this.setFocused(null);
                     }
                     return true;
