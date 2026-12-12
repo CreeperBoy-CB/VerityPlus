@@ -1,7 +1,10 @@
 package com.cb2495.verityplus.screen;
 
 import com.cb2495.verityplus.util.ConfigIO;
+import com.cb2495.verityplus.util.Lang;
 import com.cb2495.verityplus.util.Log;
+
+import net.minecraft.network.chat.Component;
 
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -55,7 +58,7 @@ final class EndpointValidator {
      * @param message  显示在圆圈/叉号右边的文字
      * @param retryable 是否在文字后面追加「[点击此处]重新尝试」
      */
-    record Result(Level level, String message, boolean retryable) {
+    record Result(Level level, Component message, boolean retryable) {
 
         /**
          * 是否应当禁止「确认」。
@@ -88,7 +91,7 @@ final class EndpointValidator {
         }
         if (!text.startsWith("https://")) {
             Log.debug("[EndpointCheck] FORMAT=FAILED | REASON=NO_HTTPS_PREFIX | INPUT=" + text);
-            return new Result(Level.ERROR, "网址不符合格式要求，正确格式：https://……", false);
+            return new Result(Level.ERROR, Lang.text("guide.endpoint.bad_format"), false);
         }
         String host = text.substring("https://".length());
         // 截掉路径，只留主机部分
@@ -96,7 +99,7 @@ final class EndpointValidator {
         if (slash >= 0) host = host.substring(0, slash);
         if (host.isEmpty() || host.startsWith(".") || host.endsWith(".")) {
             Log.debug("[EndpointCheck] FORMAT=FAILED | REASON=INVALID_HOST | INPUT=" + text);
-            return new Result(Level.ERROR, "网址不符合格式要求，正确格式：https://……", false);
+            return new Result(Level.ERROR, Lang.text("guide.endpoint.bad_format"), false);
         }
         return null;
     }
@@ -142,7 +145,7 @@ final class EndpointValidator {
                 result = probe(endpoint);
             } catch (RuntimeException e) {
                 Log.warn("[EndpointCheck] PROBE=CRASHED | ERROR=" + e);
-                result = new Result(Level.WARN, "无法判断该网址是否是 OpenAI 格式", false);
+                result = new Result(Level.WARN, Lang.text("guide.endpoint.unknown_format"), false);
             }
             Result finalResult = result;
             ConfigIO.backToClient(() -> {
@@ -203,7 +206,7 @@ final class EndpointValidator {
             if (server != null) line.append(" | SERVER=").append(server);
             // 3xx 只有跟着 Location 去访问才知道真实目标，这条对排查很有用
             if (location != null) line.append(" | LOCATION=").append(location);
-            if (!result.message().isEmpty()) {
+            if (!result.message().getString().isEmpty()) {
                 // 结论原文是中文界面文案，日志里只留等级，避免控制台乱码
                 line.append(" | BLOCKS=").append(result.blocksNext());
             }
@@ -240,7 +243,7 @@ final class EndpointValidator {
                 + " | MS=" + elapsedMs
                 + " | VERDICT=" + Level.WARN
                 + " | ERROR=" + cause);
-        return new Result(Level.WARN, "连接失败，请检查网络连接", true);
+        return new Result(Level.WARN, Lang.text("guide.endpoint.connection_failed"), true);
     }
 
     /** HTTP 状态码对应的标准短语，例如 200 → OK、404 → Not Found。 */
@@ -291,26 +294,26 @@ final class EndpointValidator {
     private static Result interpret(int code, String contentType) {
         // 404：地址本身不存在
         if (code == 404) {
-            return new Result(Level.ERROR, "该网址不是一个有效的网址", false);
+            return new Result(Level.ERROR, Lang.text("guide.endpoint.invalid"), false);
         }
         // 403：存在但拒绝访问
         if (code == 403) {
-            return new Result(Level.ERROR, "该网址无法被访问", false);
+            return new Result(Level.ERROR, Lang.text("guide.endpoint.unreachable"), false);
         }
         // 5xx / 429：服务器暂时不可用
         if (code >= 500 || code == 429) {
-            return new Result(Level.WARN, "服务器繁忙", false);
+            return new Result(Level.WARN, Lang.text("guide.endpoint.busy"), false);
         }
         // 2xx / 401：接口在，且要求鉴权（401 恰恰说明是标准 OpenAI 端点）
         if ((code >= 200 && code < 300) || code == 401) {
             // 2xx 还要求 Content-Type 是 json；401 可能没有响应体，直接放行
             if (code == 401 || isJson(contentType)) {
-                return new Result(Level.OK, "该网址是标准 OpenAI 兼容 API（大概？）", false);
+                return new Result(Level.OK, Lang.text("guide.endpoint.ok"), false);
             }
-            return new Result(Level.WARN, "该网址可能不是 OpenAI 接口", false);
+            return new Result(Level.WARN, Lang.text("guide.endpoint.not_openai"), false);
         }
         // 其余（400/405/…）：说不准
-        return new Result(Level.WARN, "无法判断该网址是否是 OpenAI 格式", false);
+        return new Result(Level.WARN, Lang.text("guide.endpoint.unknown_format"), false);
     }
 
     /** Content-Type 是不是 JSON（允许带 {@code ; charset=utf-8} 之类的参数）。 */

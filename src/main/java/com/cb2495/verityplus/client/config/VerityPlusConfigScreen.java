@@ -5,6 +5,7 @@ import com.cb2495.verityplus.client.VerityMemoryManager;
 import com.cb2495.verityplus.config.ModConfig;
 import com.cb2495.verityplus.config.ProxyConfig;
 import com.cb2495.verityplus.screen.GuideScreen;
+import com.cb2495.verityplus.util.Lang;
 import com.cb2495.verityplus.util.Log;
 
 import dev.isxander.yacl3.api.ButtonOption;
@@ -48,8 +49,8 @@ public final class VerityPlusConfigScreen {
 
     private VerityPlusConfigScreen() {}
 
-    /** 界面标题。 */
-    private static final String TITLE = "VerityPlus 配置";
+    /** 界面标题的翻译键。 */
+    private static final String TITLE_KEY = "plus.config.title";
 
     /**
      * 构建界面。
@@ -60,7 +61,7 @@ public final class VerityPlusConfigScreen {
     public static Screen create(Screen previous) {
         try {
             YetAnotherConfigLib.Builder builder = YetAnotherConfigLib.createBuilder()
-                    .title(Component.literal(TITLE))
+                    .title(Lang.text(TITLE_KEY))
                     .category(general())
                     .category(ai())
                     .category(experience())
@@ -88,14 +89,11 @@ public final class VerityPlusConfigScreen {
      */
     private static ConfigCategory general() {
         ConfigCategory.Builder category = ConfigCategory.createBuilder()
-                .name(Component.literal("常规"));
+                .name(Lang.text("plus.tab.general"));
 
         category.option(Option.<Boolean>createBuilder()
-                .name(Component.literal("显示赞助入口"))
-                .description(OptionDescription.of(Component.literal(
-                        "在配置引导最后一页显示「赞助作者」那一行。\n"
-                                + "关掉之后那一行连同它的点击区域一起消失，"
-                                + "Github 仓库那一行不受影响。")))
+                .name(Lang.text("plus.option.show_sponsor.label"))
+                .description(OptionDescription.of(Lang.text("plus.option.show_sponsor.desc")))
                 .binding(ModConfig.Defaults.SHOW_SPONSOR,
                         ModConfig::isShowSponsor,
                         ModConfig::setShowSponsor)
@@ -104,10 +102,8 @@ public final class VerityPlusConfigScreen {
                 .build());
 
         category.option(Option.<Boolean>createBuilder()
-                .name(Component.literal("DeepSeek 峰谷时段提示"))
-                .description(OptionDescription.of(Component.literal(
-                        "在 DeepSeek 的错峰优惠时段开始时，在聊天栏提示一次。\n"
-                                + "与指令 /vc dshint 是同一个开关。")))
+                .name(Lang.text("plus.option.dsh_hint.label"))
+                .description(OptionDescription.of(Lang.text("plus.option.dsh_hint.desc")))
                 .binding(ModConfig.Defaults.SHOW_DEEPSEEK_HINT,
                         ModConfig::isShowDeepSeekHint,
                         value -> {
@@ -121,12 +117,8 @@ public final class VerityPlusConfigScreen {
                 .build());
 
         category.option(Option.<Boolean>createBuilder()
-                .name(Component.literal("聊天栏中文翻译"))
-                .description(OptionDescription.of(Component.literal(
-                        "把 Verity 发到聊天栏的固定语句换成中文。\n\n"
-                                + "只认词表里有的整句（含「Karma updated to 12.」这类"
-                                + "固定前缀 + 数值），AI 自己生成的回答不会被替换。\n"
-                                + "关掉后聊天栏回到 Verity 原文，界面上的中文不受影响。")))
+                .name(Lang.text("plus.option.translate_chat.label"))
+                .description(OptionDescription.of(Lang.text("plus.option.translate_chat.desc")))
                 .binding(ModConfig.Defaults.TRANSLATE_CHAT,
                         ModConfig::isTranslateChat,
                         ModConfig::setTranslateChat)
@@ -135,15 +127,8 @@ public final class VerityPlusConfigScreen {
                 .build());
 
         category.option(Option.<Boolean>createBuilder()
-                .name(Component.literal("报错分析与提示"))
-                .description(OptionDescription.of(Component.literal(
-                        "Verity 报错时，本模组替你分析原因，并在聊天栏给出下一步该怎么做。\n\n"
-                                + "认得的情况：API Key 无效、余额不足、智谱限速或需付费、"
-                                + "聊天记忆文件损坏、网络连不上。\n"
-                                + "认不出来的错误会提示去哪里反馈。\n\n"
-                                + "关掉之后 Verity 的原始报错照常显示，"
-                                + "本模组一句都不加——包括下面那条反馈入口。\n"
-                                + "改完立刻生效。")))
+                .name(Lang.text("plus.option.analyze_errors.label"))
+                .description(OptionDescription.of(Lang.text("plus.option.analyze_errors.desc")))
                 .binding(ModConfig.Defaults.ANALYZE_ERRORS,
                         ModConfig::isAnalyzeErrors,
                         ModConfig::setAnalyzeErrors)
@@ -152,13 +137,8 @@ public final class VerityPlusConfigScreen {
                 .build());
 
         category.option(Option.<Boolean>createBuilder()
-                .name(Component.literal("报错后提示反馈入口"))
-                .description(OptionDescription.of(Component.literal(
-                        "Verity 报错之后，在聊天栏补一句该去哪反馈。\n\n"
-                                + "装了 Modpack Helper 时会先建议去 QQ 交流群，"
-                                + "再给作者仓库的 issue 入口；没装就只给 issue 入口。\n"
-                                + "连续报错时 30 秒内只提示一次，免得刷屏。\n\n"
-                                + "上面的「报错分析与提示」关掉时，这一条也不会出现。")))
+                .name(Lang.text("plus.option.feedback_reminder.label"))
+                .description(OptionDescription.of(Lang.text("plus.option.feedback_reminder.desc")))
                 .binding(ModConfig.Defaults.SHOW_FEEDBACK_REMINDER,
                         ModConfig::isShowFeedbackReminder,
                         ModConfig::setShowFeedbackReminder)
@@ -184,15 +164,11 @@ public final class VerityPlusConfigScreen {
      */
     private static ConfigCategory advanced() {
         ConfigCategory.Builder category = ConfigCategory.createBuilder()
-                .name(Component.literal("高级"));
+                .name(Lang.text("plus.tab.advanced"));
 
         category.option(Option.<Boolean>createBuilder()
-                .name(Component.literal("启用代理"))
-                .description(OptionDescription.of(Component.literal(
-                        "让本模组自己发出的检测请求走代理。\n\n"
-                                + "只影响：引导里第 1 步的 Endpoint 探活、第 2 步的 API Key 校验、"
-                                + "第 3 步的模型清单刷新。\n"
-                                + "不影响 Verity 本体——它跟 AI 通信走的是它自己的客户端。")))
+                .name(Lang.text("plus.option.proxy_enabled.label"))
+                .description(OptionDescription.of(Lang.text("plus.option.proxy_enabled.desc")))
                 .binding(ProxyConfig.Settings.disabled().enabled(),
                         () -> ModConfig.proxy().enabled(),
                         value -> setProxy(value, ModConfig.proxy().type(),
@@ -202,10 +178,8 @@ public final class VerityPlusConfigScreen {
                 .build());
 
         category.option(Option.<ProxyConfig.Type>createBuilder()
-                .name(Component.literal("代理协议"))
-                .description(OptionDescription.of(Component.literal(
-                        "HTTP/HTTPS：CONNECT 隧道，绝大多数代理软件都支持。\n"
-                                + "SOCKS5：JDK 内置支持。")))
+                .name(Lang.text("plus.option.proxy_type.label"))
+                .description(OptionDescription.of(Lang.text("plus.option.proxy_type.desc")))
                 .binding(ProxyConfig.Settings.disabled().type(),
                         () -> ModConfig.proxy().type(),
                         value -> setProxy(ModConfig.proxy().enabled(), value,
@@ -217,8 +191,8 @@ public final class VerityPlusConfigScreen {
                 .build());
 
         category.option(Option.<String>createBuilder()
-                .name(Component.literal("代理地址"))
-                .description(OptionDescription.of(Component.literal("例如 127.0.0.1。")))
+                .name(Lang.text("plus.option.proxy_host.label"))
+                .description(OptionDescription.of(Lang.text("plus.option.proxy_host.desc")))
                 .binding(ProxyConfig.Settings.disabled().host(),
                         () -> ModConfig.proxy().host(),
                         value -> setProxy(ModConfig.proxy().enabled(), ModConfig.proxy().type(),
@@ -228,8 +202,8 @@ public final class VerityPlusConfigScreen {
                 .build());
 
         category.option(Option.<Integer>createBuilder()
-                .name(Component.literal("代理端口"))
-                .description(OptionDescription.of(Component.literal("1-65535。")))
+                .name(Lang.text("plus.option.proxy_port.label"))
+                .description(OptionDescription.of(Lang.text("plus.option.proxy_port.desc")))
                 .binding(ProxyConfig.Settings.disabled().port(),
                         () -> ModConfig.proxy().port(),
                         value -> setProxy(ModConfig.proxy().enabled(), ModConfig.proxy().type(),
@@ -283,18 +257,11 @@ public final class VerityPlusConfigScreen {
      */
     private static ConfigCategory ai() {
         ConfigCategory.Builder category = ConfigCategory.createBuilder()
-                .name(Component.literal("AI 增强"));
+                .name(Lang.text("plus.tab.ai"));
 
         category.option(Option.<Boolean>createBuilder()
-                .name(Component.literal("提示词优化"))
-                .description(OptionDescription.of(Component.literal(
-                        "用本模组自带的中文优化提示词替换 Verity 的原版提示词。\n\n"
-                                + "开着时：Verity 收到的指令由 verity.md 改写，"
-                                + "但玩家名字、好感度、世界状态、长期记忆等实时数据仍然照常用它自己的。\n"
-                                + "关着时：Verity 完全用它原版的提示词，本模组不插手。\n\n"
-                                + "关掉之后「聊天栏显示中文、语音只念英文」会跟着失效——"
-                                + "那依赖提示词里约定的双语格式。\n"
-                                + "改完立刻生效，不用重开游戏。")))
+                .name(Lang.text("plus.option.prompt.label"))
+                .description(OptionDescription.of(Lang.text("plus.option.prompt.desc")))
                 .binding(ModConfig.Defaults.PROMPT_ENHANCED,
                         ModConfig::isPromptEnhanced,
                         ModConfig::setPromptEnhanced)
@@ -303,15 +270,8 @@ public final class VerityPlusConfigScreen {
                 .build());
 
         category.option(Option.<Boolean>createBuilder()
-                .name(Component.literal("精简双语聊天记忆"))
-                .description(OptionDescription.of(Component.literal(
-                        "把 Verity 写进记忆的双语回复（中文 ||| English）压成只留英文段。\n\n"
-                                + "Verity 每轮都会把整段聊天记忆重新发给模型，"
-                                + "双语回复等于同一句话占两次长度。"
-                                + "压缩后省下的就是每轮都在重发的那些字符，聊得越久越明显。\n"
-                                + "表情与声音标签会保留，工具调用不受影响。\n\n"
-                                + "只影响之后写入的记忆，已经存下的不会变回去。\n"
-                                + "关掉之后新记忆保持双语原文。")))
+                .name(Lang.text("plus.option.memory.label"))
+                .description(OptionDescription.of(Lang.text("plus.option.memory.desc")))
                 .binding(ModConfig.Defaults.COMPACT_MEMORY,
                         ModConfig::isCompactMemory,
                         ModConfig::setCompactMemory)
@@ -329,27 +289,21 @@ public final class VerityPlusConfigScreen {
     /** 增强功能：一次性操作与工具入口，本身不产生配置值。 */
     private static ConfigCategory experience() {
         ConfigCategory.Builder category = ConfigCategory.createBuilder()
-                .name(Component.literal("增强功能"));
+                .name(Lang.text("plus.tab.enhance"));
 
         category.option(ButtonOption.createBuilder()
-                .name(Component.literal("重新走一遍配置引导"))
-                .text(Component.literal("打开"))
-                .description(OptionDescription.of(Component.literal(
-                        "重新走一遍首次启动的配置引导。\n"
-                                + "适合忘了 API Key 在哪填、或想换个服务商时从零过一遍。\n"
-                                + "做完后回到 Verity 的配置界面。")))
+                .name(Lang.text("plus.entry.guide.label"))
+                .text(Lang.text("plus.action.open"))
+                .description(OptionDescription.of(Lang.text("plus.entry.guide.desc")))
                 .action((screen, option) -> GuideScreen.openFrom(screen,
                         () -> Minecraft.getInstance().setScreen(
                                 VerityConfigScreenFactory.create(null))))
                 .build());
 
         category.option(ButtonOption.createBuilder()
-                .name(Component.literal("修复 Verity 聊天记忆"))
-                .text(Component.literal("执行"))
-                .description(OptionDescription.of(Component.literal(
-                        "移除记忆文件里的空 AI 消息。\n"
-                                + "Verity 偶尔会存下没有内容的消息，之后每次带上下文提问都会报错，"
-                                + "修一下就好。\n与指令 /vc verity mfix 等价。")))
+                .name(Lang.text("plus.entry.memory_fix.label"))
+                .text(Lang.text("plus.action.run"))
+                .description(OptionDescription.of(Lang.text("plus.entry.memory_fix.desc")))
                 .action((screen, option) -> {
                     VerityMemoryManager.fix();
                     // 执行结果由 VerityMemoryManager 自己发到聊天栏；
@@ -358,12 +312,9 @@ public final class VerityPlusConfigScreen {
                 .build());
 
         category.option(ButtonOption.createBuilder()
-                .name(Component.literal("删除 Verity 聊天记忆"))
-                .text(Component.literal("执行"))
-                .description(OptionDescription.of(Component.literal(
-                        "删掉记忆文件，让 Verity 下次从头生成。\n"
-                                + "不可撤销：删掉之后它会忘记之前聊过的内容。\n"
-                                + "与指令 /vc verity mdel 等价。")))
+                .name(Lang.text("plus.entry.memory_delete.label"))
+                .text(Lang.text("plus.action.run"))
+                .description(OptionDescription.of(Lang.text("plus.entry.memory_delete.desc")))
                 .action((screen, option) -> {
                     VerityMemoryManager.delete();
                 })

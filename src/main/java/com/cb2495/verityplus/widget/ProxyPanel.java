@@ -2,6 +2,7 @@ package com.cb2495.verityplus.widget;
 
 import com.cb2495.verityplus.config.ProxyConfig;
 import com.cb2495.verityplus.util.ConfigIO;
+import com.cb2495.verityplus.util.Lang;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -60,7 +61,7 @@ public final class ProxyPanel {
     private static final int COLOR_ARROW = 0xFFCCCCCC;
 
     /** 底部那行提醒。 */
-    private static final String SCOPE_HINT = "只影响本模组的检测请求，不影响 Verity 本体";
+    
 
     private final Minecraft minecraft;
     private final Font font;
@@ -199,28 +200,28 @@ public final class ProxyPanel {
         int x = left + PADDING;
         Button type = Button.builder(Component.literal(draftType.label()), b -> onTypePressed())
                 .pos(x, row1).size(typeW, ROW_HEIGHT)
-                .tooltip(Tooltip.create(Component.literal("点击切换 HTTP/HTTPS 与 SOCKS5")))
+                .tooltip(Tooltip.create(Lang.text("guide.proxy.type_tooltip")))
                 .build();
         this.typeButton = type;
         adder.apply(type);
 
         x += typeW + GAP;
-        EditBox host = new EditBox(this.font, x, row1, hostW, ROW_HEIGHT, Component.literal("代理地址"));
+        EditBox host = new EditBox(this.font, x, row1, hostW, ROW_HEIGHT, Lang.text("guide.proxy.host_label"));
         host.setMaxLength(255);
         host.setValue(draftHost);
-        host.setHint(Component.literal("例如 127.0.0.1")
+        host.setHint(Lang.mutable("guide.proxy.host_hint")
                 .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
         host.setResponder(text -> draftHost = text);
         this.hostBox = host;
         adder.apply(host);
 
         x += hostW + GAP;
-        EditBox port = new EditBox(this.font, x, row1, portW, ROW_HEIGHT, Component.literal("端口"));
+        EditBox port = new EditBox(this.font, x, row1, portW, ROW_HEIGHT, Lang.mutable("guide.proxy.port_label"));
         // 只接受数字：在这里就把非法字符挡掉，省得点「应用」才报错
         port.setMaxLength(5);
         port.setFilter(text -> text.isEmpty() || text.chars().allMatch(Character::isDigit));
         port.setValue(draftPort);
-        port.setHint(Component.literal("端口")
+        port.setHint(Lang.mutable("guide.proxy.port_label")
                 .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
         port.setResponder(text -> draftPort = text);
         this.portBox = port;
@@ -231,15 +232,15 @@ public final class ProxyPanel {
         int half = Math.max(50, (width - PADDING * 2 - GAP) / 2);
         Button toggle = Button.builder(enabledLabel(), b -> onEnabledPressed())
                 .pos(x, row2).size(half, ROW_HEIGHT)
-                .tooltip(Tooltip.create(Component.literal("勾选后点「应用」才会真正启用")))
+                .tooltip(Tooltip.create(Lang.text("guide.proxy.toggle_tooltip")))
                 .build();
         this.enabledButton = toggle;
         adder.apply(toggle);
 
         x += half + GAP;
-        Button apply = Button.builder(Component.literal("应用"), b -> onApplyPressed())
+        Button apply = Button.builder(Lang.text("guide.proxy.apply"), b -> onApplyPressed())
                 .pos(x, row2).size(Math.max(50, width - PADDING * 2 - GAP - half), ROW_HEIGHT)
-                .tooltip(Tooltip.create(Component.literal("应用这份设置，并立刻重新检查 API Key")))
+                .tooltip(Tooltip.create(Lang.text("guide.proxy.apply_tooltip")))
                 .build();
         this.applyButton = apply;
         adder.apply(apply);
@@ -263,7 +264,7 @@ public final class ProxyPanel {
     }
 
     private Component enabledLabel() {
-        return Component.literal(draftEnabled ? "启用：是" : "启用：否");
+        return draftEnabled ? Lang.text("guide.proxy.enabled_yes") : Lang.text("guide.proxy.enabled_no");
     }
 
     /** 每帧推进输入框光标闪烁。 */
@@ -323,7 +324,7 @@ public final class ProxyPanel {
         if (!candidate.enabled()) {
             ProxyConfig.set(ProxyConfig.Settings.disabled());
             ProxyConfig.save();
-            setFeedback("已关闭代理", COLOR_TITLE_ACTIVE);
+            setFeedback(Lang.text("guide.proxy.applied_off").getString(), COLOR_TITLE_ACTIVE);
             onApplied.accept(ProxyConfig.Settings.disabled());
             return;
         }
@@ -336,7 +337,7 @@ public final class ProxyPanel {
     private void beginProbe(ProxyConfig.Settings candidate) {
         this.probing = true;
         this.probeCandidate = candidate;
-        setFeedback("正在检查代理 " + candidate.host() + ":" + candidate.port() + "……",
+        setFeedback(Lang.text("guide.proxy.checking", candidate.host() + ":" + candidate.port()).getString(),
                 COLOR_TITLE_ACTIVE);
         if (applyButton != null) applyButton.active = false;
 
@@ -362,7 +363,7 @@ public final class ProxyPanel {
         }
         ProxyConfig.set(candidate);
         ProxyConfig.save();
-        setFeedback("已应用：" + candidate.describe(), COLOR_TITLE_ACTIVE);
+        setFeedback(Lang.text("guide.proxy.applied", candidate.describe()).getString(), COLOR_TITLE_ACTIVE);
         onApplied.accept(candidate);
     }
 
@@ -412,13 +413,33 @@ public final class ProxyPanel {
 
     // ---------- 绘制 ----------
 
-    /** 画面板。收起时只有一行标题。 */
-    public void render(GuiGraphics graphics, int mouseX, int mouseY) {
+    /**
+     * 只画底板与边框。
+     *
+     * <h3>为什么要拆成两个方法</h3>
+     * 面板里的按钮和输入框是挂在屏幕 {@code children} 里的<b>真控件</b>，
+     * 由 {@code super.render()} 统一绘制。早先整个面板在 {@code super.render()}
+     * <b>之后</b>才画，底板那次 {@code graphics.fill} 就把按钮纹理盖住了——
+     * 表现为按钮只剩一个空心的轮廓。
+     * <p>现在拆开：这个方法在 {@code super.render()} <b>之前</b>调，
+     * 文字那部分（{@link #renderText}）在<b>之后</b>调。
+     *
+     * @param graphics 绘制上下文
+     */
+    public void renderBackground(GuiGraphics graphics) {
         int h = height();
-        // 底板与边框
         graphics.fill(left, top, left + width, top + h, COLOR_BG);
         graphics.renderOutline(left, top, width, h, COLOR_BORDER);
+    }
 
+    /**
+     * 只画文字：标题行、提示行。
+     * <p>必须在 {@code super.render()} <b>之后</b>调用，否则会被输入框的黑色底盖掉。
+     * <p>注意这里<b>不能</b>再画底板。
+     *
+     * @param graphics 绘制上下文
+     */
+    public void renderText(GuiGraphics graphics) {
         // 标题行：箭头 + 文案
         String arrow = expanded ? "▼" : "▶";
         int textY = top + (COLLAPSED_HEIGHT - this.font.lineHeight) / 2;
@@ -428,27 +449,26 @@ public final class ProxyPanel {
 
         if (!expanded) return;
 
-        // 展开区：第一行控件由 Minecraft 画（它们是真控件），这里只补标签与提示
+        // 展开区底部那行：优先显示刚做完的动作结果，没有就显示作用范围说明
         int hintY = top + COLLAPSED_HEIGHT + PADDING + ROW_HEIGHT + GAP + ROW_HEIGHT + PADDING;
-        if (feedback != null) {
-            graphics.drawString(this.font, trimToWidth(feedback, width - PADDING * 2),
-                    left + PADDING, hintY, feedbackColor, false);
-        } else {
-            graphics.drawString(this.font, trimToWidth(SCOPE_HINT, width - PADDING * 2),
-                    left + PADDING, hintY, COLOR_HINT, false);
-        }
+        String hint = feedback != null ? feedback : Lang.text("guide.proxy.scope_hint").getString();
+        graphics.drawString(this.font, trimToWidth(hint, width - PADDING * 2),
+                left + PADDING, hintY, feedback != null ? feedbackColor : COLOR_HINT, false);
     }
 
-    /** 标题文案：带上当前生效的设置，收起时也能一眼看到状态。 */
+    /**
+     * 标题文案：带上当前生效的设置，收起时也能一眼看到状态。
+     * <p>三态各自一条键，激活那种带一个 {@code %s} 放「协议 @ 地址:端口」。
+     */
     private String titleText() {
         ProxyConfig.Settings active = ProxyConfig.get();
         if (active.usable()) {
-            return "代理设置（已启用：" + active.describe() + "）";
+            return Lang.text("guide.proxy.title_active", active.describe()).getString();
         }
         if (active.enabled()) {
-            return "代理设置（设置不完整）";
+            return Lang.text("guide.proxy.title_incomplete").getString();
         }
-        return "代理设置（未启用）";
+        return Lang.text("guide.proxy.title_disabled").getString();
     }
 
     private int titleColor() {

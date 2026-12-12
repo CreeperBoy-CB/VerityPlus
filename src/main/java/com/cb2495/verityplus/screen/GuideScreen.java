@@ -12,6 +12,7 @@ import com.cb2495.verityplus.config.Providers;
 import com.cb2495.verityplus.config.ProxyConfig;
 import com.cb2495.verityplus.config.VerityConfigManager;
 import com.cb2495.verityplus.guide.GuideTexts;
+import com.cb2495.verityplus.util.Lang;
 import com.cb2495.verityplus.util.Log;
 import com.cb2495.verityplus.widget.ModelTablePanel;
 import com.cb2495.verityplus.widget.ProxyPanel;
@@ -407,7 +408,7 @@ public class GuideScreen extends Screen {
     private static boolean fadeInAvailable = true;
 
     private GuideScreen(Position position, int step, Runnable onFinished) {
-        super(Component.literal("引导教程"));
+        super(Lang.text("guide.title"));
         this.position = position;
         this.step = Math.max(1, Math.min(GameState.STEPS, step));
         this.onFinished = onFinished;
@@ -661,15 +662,15 @@ public class GuideScreen extends Screen {
                 .pos(BACK_BUTTON_MARGIN, BACK_BUTTON_MARGIN)
                 .size(BACK_BUTTON_WIDTH, BACK_BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(Component.literal(
-                        position == Position.START ? "跳过引导" : "上一步")))
+                        position == Position.START ? Lang.text("guide.back.skip").getString() : Lang.text("guide.back.prev").getString())))
                 .build()), true);
         // 主按钮文案随页面变化：
         //   欢迎页「开始」→ 测试版提醒页「确定」→ 中间各步「继续」→ 结束页「完成」
         Component mainLabel = switch (position) {
-            case START -> Component.literal("开始");
-            case BETA_NOTICE -> Component.literal("确定");
-            case STEP -> Component.literal(step == STEP_PROVIDER ? "确认" : "继续");
-            case FINISH -> Component.literal("完成");
+            case START -> Lang.text("guide.button.start");
+            case BETA_NOTICE -> Lang.text("guide.button.ok");
+            case STEP -> step == STEP_PROVIDER ? Lang.text("guide.button.confirm") : Lang.text("guide.button.next");
+            case FINISH -> Lang.text("guide.button.finish");
         };
 
         int centerX = (this.width - BUTTON_WIDTH) / 2;
@@ -712,7 +713,7 @@ public class GuideScreen extends Screen {
 
         if (showOpenConfig) {
             registerIntroWidget(this.addRenderableWidget(Button.builder(
-                            Component.literal("进入Verity JE配置页面").withStyle(ChatFormatting.WHITE),
+                            Lang.mutable("guide.button.open_config").withStyle(ChatFormatting.WHITE),
                             btn -> openVerityConfig())
                     .pos(finishLeftX + FINISH_BUTTON_WIDTH + BUTTON_GAP, mainY)
                     .size(FINISH_BUTTON_WIDTH, BUTTON_HEIGHT).build()), false);
@@ -721,7 +722,7 @@ public class GuideScreen extends Screen {
         if (showSkip) {
             // 原版按钮本身就是灰底，这里把文字改成白色
             registerIntroWidget(this.addRenderableWidget(Button.builder(
-                            Component.literal("跳过").withStyle(ChatFormatting.WHITE), btn -> skip())
+                            Lang.mutable("guide.button.skip").withStyle(ChatFormatting.WHITE), btn -> skip())
                     .pos(centerX, skipY)
                     .size(BUTTON_WIDTH, BUTTON_HEIGHT).build()), false);
         }
@@ -729,7 +730,7 @@ public class GuideScreen extends Screen {
         // 「导入旧存档」由 Modpack Helper 提供；没装那个模组时这一项连文案都不该出现
         if (showImport) {
             registerIntroWidget(this.addRenderableWidget(Button.builder(
-                            Component.literal("导入旧存档").withStyle(ChatFormatting.GRAY), btn -> importLegacy())
+                            Lang.mutable("guide.button.import_legacy").withStyle(ChatFormatting.GRAY), btn -> importLegacy())
                     .pos(centerX, importY).size(BUTTON_WIDTH, BUTTON_HEIGHT).build()), false);
         }
 
@@ -851,7 +852,7 @@ public class GuideScreen extends Screen {
     private static final int STEP_MODEL = 3;
 
     /** 第 1 步 Endpoint 输入框的提示文字（原版提示与聚焦时补画的那份共用）。 */
-    private static final String ENDPOINT_HINT = "请填入 AI 提供商文档中的AI Endpoint";
+    
 
     /** 第 1 步的标题。 */
     private static final String PROVIDER_QUESTION = GuideTexts.PROVIDER_QUESTION;
@@ -1004,7 +1005,7 @@ public class GuideScreen extends Screen {
         }
         // 格式没问题：先挂上「正在验证」，等 2 秒后再真正发请求
         endpointCheck = new EndpointValidator.Result(
-                EndpointValidator.Level.PENDING, "正在验证网址……", false);
+                EndpointValidator.Level.PENDING, Lang.text("guide.endpoint.pending"), false);
         pendingProbeAt = lastEndpointEditMs + EndpointValidator.DEBOUNCE_MS;
         pendingProbeGeneration = generation;
         pendingProbeEndpoint = text;
@@ -1050,18 +1051,19 @@ public class GuideScreen extends Screen {
      */
     private String providerStepBlockReason() {
         if (!providerChosen()) {
-            return "请先选择一个提供商";
+            return Lang.text("guide.block.no_provider").getString();
         }
         if (!customMode()) return null;
 
         String endpoint = endpointBox != null ? endpointBox.getValue().trim() : customEndpoint.trim();
         if (endpoint.isEmpty()) {
-            return "请填入 AI Endpoint";
+            return Lang.text("guide.block.no_endpoint").getString();
         }
         if (endpointCheck == null) return null;
         return switch (endpointCheck.level()) {
-            case PENDING -> "正在验证网址，请稍候……";
-            case ERROR -> "网址未通过验证：" + endpointCheck.message();
+            case PENDING -> Lang.text("guide.block.endpoint_pending").getString();
+            case ERROR -> Lang.text("guide.endpoint.failed_prefix").getString()
+                    + endpointCheck.message().getString();
             // WARN / OK 都放行：橙色的「说不准」不该把玩家卡死在这一页
             default -> null;
         };
@@ -1099,10 +1101,10 @@ public class GuideScreen extends Screen {
                     PICKER_ROW_HEIGHT, Component.literal("AI Endpoint"));
             box.setMaxLength(512);
             box.setValue(customEndpoint);
-            box.setHint(Component.literal(ENDPOINT_HINT)
+            box.setHint(Lang.mutable("guide.endpoint.hint")
                     .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
             // 聚焦且为空时由 GreenBorderedEditBox 补画同一句（原版只在未聚焦时画提示）
-            GreenBorderedEditBox.setFocusedHint(ENDPOINT_HINT);
+            GreenBorderedEditBox.setFocusedHint(Lang.mutable("guide.endpoint.hint").getString());
             box.setResponder(this::onCustomEndpointEdited);
             this.endpointBox = box;
             this.addRenderableWidget(box);
@@ -1329,7 +1331,7 @@ public class GuideScreen extends Screen {
         if (option.isCustom()) {
             String endpoint = endpointBox != null ? endpointBox.getValue().trim() : customEndpoint.trim();
             if (endpoint.isEmpty()) {
-                showProviderHint("请填入 AI Endpoint（OpenAI 格式）", COLOR_WARN);
+                showProviderHint(Lang.text("guide.hint.endpoint_openai_format").getString(), COLOR_WARN);
                 return false;
             }
             customEndpoint = endpoint;
@@ -1356,7 +1358,7 @@ public class GuideScreen extends Screen {
     private void openOllama() {
         Screen ollama = OllamaSetupScreenZh.create(this);
         if (ollama == null) {
-            showProviderHint("未检测到 Verity，无法打开本地 AI 设置", COLOR_WARN);
+            showProviderHint(Lang.text("guide.hint.no_verity").getString(), COLOR_WARN);
             return;
         }
         Minecraft.getInstance().setScreen(ollama);
@@ -1406,8 +1408,8 @@ public class GuideScreen extends Screen {
         // 玩家刚填完地址，视线就在那一行上，报错紧跟其后最容易被看到
         int y = endpointCheckY();
         drawStatusLine(graphics, pickerLeft(), y,
-                iconFor(endpointCheck), checkColor(endpointCheck), endpointCheck.message(),
-                endpointCheck.retryable() ? "重新尝试" : null, retryLink);
+                iconFor(endpointCheck), checkColor(endpointCheck), endpointCheck.message().getString(),
+                endpointCheck.retryable() ? Lang.text("guide.endpoint.retry").getString() : null, retryLink);
     }
 
     /**
@@ -1433,7 +1435,7 @@ public class GuideScreen extends Screen {
     private static final String API_KEY_QUESTION = GuideTexts.API_KEY_QUESTION;
 
     /** 第 2 步「填入 API Key」的输入框占位提示。 */
-    private static final String API_KEY_HINT = "请输入API Key……";
+    
 
     /** 输入框宽度占屏幕宽度的比例：两侧留白由它反算。 */
     private static final float API_KEY_BOX_WIDTH_RATIO = 0.6f;
@@ -1476,9 +1478,9 @@ public class GuideScreen extends Screen {
         // Key 一般几十个字符，留到 512 足够放下任何一家
         box.setMaxLength(512);
         box.setValue(apiKeyText);
-        box.setHint(Component.literal(API_KEY_HINT)
+        box.setHint(Lang.mutable("guide.key.hint")
                 .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
-        GreenBorderedEditBox.setFocusedHint(API_KEY_HINT);
+        GreenBorderedEditBox.setFocusedHint(Lang.mutable("guide.key.hint").getString());
         box.setResponder(this::onApiKeyEdited);
         this.apiKeyBox = box;
         this.addRenderableWidget(box);
@@ -1591,7 +1593,7 @@ public class GuideScreen extends Screen {
     }
 
     private Component actionTooltip() {
-        return Component.literal(apiKeyText.isEmpty() ? "粘贴" : "清空");
+        return apiKeyText.isEmpty() ? Lang.text("guide.key.paste") : Lang.text("guide.key.clear");
     }
 
     /**
@@ -1613,7 +1615,7 @@ public class GuideScreen extends Screen {
                 if (apiKeyBox != null) this.setFocused(apiKeyBox);
                 if (keyActionButton != null) {
                     keyActionButton.setTooltip(Tooltip.create(Component.literal(
-                            "剪贴板是空的，请先复制你的 API Key")));
+                            Lang.text("guide.key.clipboard_empty").getString())));
                 }
                 return;
             }
@@ -1706,7 +1708,7 @@ public class GuideScreen extends Screen {
             return;
         }
         // 「检查中……」要在打字期间一直挂着，所以这里先把它设上
-        apiKeyCheck = new ApiKeyValidator.Result(ApiKeyValidator.Level.PENDING, "检查中……", ApiKeyValidator.LinkTarget.NONE, null);
+        apiKeyCheck = new ApiKeyValidator.Result(ApiKeyValidator.Level.PENDING, Lang.text("guide.key.checking").getString(), ApiKeyValidator.LinkTarget.NONE, null);
         String baseUrl = ApiKeyValidator.baseUrlFor(pickedProvider, customEndpoint);
 
         int generation = ApiKeyValidator.invalidate();
@@ -1742,7 +1744,7 @@ public class GuideScreen extends Screen {
             Log.info("[Guide] API_KEY_CHECK_SKIPPED | REASON=NO_BASE_URL"
                     + " | LABEL=" + pickedProvider);
             apiKeyCheck = new ApiKeyValidator.Result(ApiKeyValidator.Level.ERROR,
-                    "未获取到 AI 接口地址，请先返回上一步重新选择提供商",
+                    Lang.text("guide.key.no_endpoint").getString(),
                     ApiKeyValidator.LinkTarget.NONE, null);
             return;
         }
@@ -1868,13 +1870,13 @@ public class GuideScreen extends Screen {
         // 原来这里是「空着不拦、点一下弹红字」，但按钮一旦变灰就收不到点击，
         // 那句红字永远不会出现——所以改成和其余条件一样，用灰按钮 + 悬停提示。
         if (apiKeyText.trim().isEmpty()) {
-            return "请先填入API Key！";
+            return Lang.text("guide.block.no_api_key").getString();
         }
         ApiKeyValidator.Result result = currentApiKeyCheck();
         if (result == null) return null;
         return switch (result.level()) {
-            case ERROR -> "该 API Key 无效，请检查后重试";
-            case PENDING -> "正在检查 API Key，请稍候……";
+            case ERROR -> Lang.text("guide.block.key_invalid").getString();
+            case PENDING -> Lang.text("guide.block.key_pending").getString();
             default -> null;
         };
     }
@@ -1926,6 +1928,10 @@ public class GuideScreen extends Screen {
     /**
      * 第 2 步里位于输入框下方的两行，以及输入框自己的聚焦提示。
      * <p>由 {@code render} 在 {@code super.render} 之后调用——见 {@link #renderApiKeyStep}。
+     *
+     * <h3>代理面板只画文字</h3>
+     * 面板的底板由 {@link #renderApiKeyBackground} 在控件<b>之前</b>画好。
+     * 这里如果再画一次底板，会把按钮纹理盖掉——这正是 2026-12-12 修掉的那个 bug。
      */
     private void renderApiKeyOverlay(GuiGraphics graphics) {
         int centerX = this.width / 2;
@@ -1936,10 +1942,10 @@ public class GuideScreen extends Screen {
             box.drawFocusedHint(graphics);
         }
 
-        // 代理面板：位置随展开状态变化，每帧重新摆一次
+        // 代理面板：位置随展开状态变化，每帧重新摆一次；这里只补文字
         if (proxyPanel != null) {
             proxyPanel.layout(proxyPanelLeft(), proxyPanelY(), proxyPanelWidth());
-            proxyPanel.render(graphics, 0, 0);
+            proxyPanel.renderText(graphics);
         }
 
         renderApiKeyStatus(graphics);
@@ -1951,6 +1957,22 @@ public class GuideScreen extends Screen {
             renderApiKeyRegisterLink(graphics, centerX);
         } else {
             clearLink(keyRegisterLink);
+        }
+    }
+
+    /**
+     * 第 2 步的底板：代理面板的底色与边框。
+     *
+     * <h3>为什么要在控件之前画</h3>
+     * 面板里的按钮与输入框是真控件，由 {@code super.render()} 绘制。
+     * 底板如果画在它们之后，就会把按钮纹理整个盖住，按钮看起来只剩边框。
+     * <p>所以底板提前画、文字留到 {@link #renderApiKeyOverlay} 补——
+     * 「底板在下、控件在中、文字在上」是唯一能同时看清三者的顺序。
+     */
+    private void renderApiKeyBackground(GuiGraphics graphics) {
+        if (proxyPanel != null) {
+            proxyPanel.layout(proxyPanelLeft(), proxyPanelY(), proxyPanelWidth());
+            proxyPanel.renderBackground(graphics);
         }
     }
 
@@ -1983,9 +2005,9 @@ public class GuideScreen extends Screen {
 
     /** 「还没有API Key？[点击此处]获取！」链接。 */
     private void renderApiKeyRegisterLink(GuiGraphics graphics, int centerX) {
-        String lead = "还没有API Key？";
-        String action = "[点击此处]";
-        String tail = "获取！";
+        String lead = Lang.text("guide.key.no_key_lead").getString();
+        String action = Lang.text("guide.link.click_here").getString();
+        String tail = Lang.text("guide.key.no_key_tail").getString();
         int leadW = this.font.width(lead);
         int actionW = this.font.width(action);
         int tailW = this.font.width(tail);
@@ -2584,7 +2606,7 @@ public class GuideScreen extends Screen {
         }
 
         String space = " ";
-        String action = "[点击此处]";
+        String action = Lang.text("guide.link.click_here").getString();
         int afterText = textX + this.font.width(message);
         text(graphics, space, afterText, y, color);
         int actionX = afterText + this.font.width(space);
@@ -2769,9 +2791,9 @@ public class GuideScreen extends Screen {
         int centerX = this.width / 2;
         int y = ollamaLinkY();
 
-        String lead = "不想为 API 付费？";
-        String action = "[点击此处]";
-        String tail = "在本地运行 AI！";
+        String lead = Lang.text("guide.provider.free_lead").getString();
+        String action = Lang.text("guide.link.click_here").getString();
+        String tail = Lang.text("guide.provider.free_tail").getString();
         int leadW = this.font.width(lead);
         int actionW = this.font.width(action);
         int tailW = this.font.width(tail);
@@ -3923,7 +3945,7 @@ public class GuideScreen extends Screen {
         if (ModConfig.isShowSponsor()) {
             lines.add(new FinishLine(List.of(
                     new FinishSegment("如果你觉得这个引导很不错，可以", COLOR_HINT, false),
-                    new FinishSegment("[点击此处]", COLOR_RETRY_LINK, true),
+                    new FinishSegment(Lang.text("guide.link.click_here").getString(), COLOR_RETRY_LINK, true),
                     new FinishSegment("赞助作者CB2495", COLOR_HINT, false)),
                     1, sponsorLink));
         }
@@ -4064,6 +4086,8 @@ public class GuideScreen extends Screen {
             // 边框颜色：绿/红/橙/黄取决于 Key 的校验结论
             GreenBorderedEditBox.setBorderColor(apiKeyBorderColor());
             renderApiKeyStep(graphics, mouseX, mouseY);
+            // 代理面板的底板必须在控件之前画，否则会盖住按钮纹理
+            renderApiKeyBackground(graphics);
         } else if (position == Position.STEP && step == STEP_MODEL) {
             renderModelStep(graphics, mouseX, mouseY);
         } else if (position == Position.FINISH) {

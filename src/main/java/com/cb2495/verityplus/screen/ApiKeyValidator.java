@@ -2,6 +2,7 @@ package com.cb2495.verityplus.screen;
 
 import com.cb2495.verityplus.config.Providers;
 import com.cb2495.verityplus.util.ConfigIO;
+import com.cb2495.verityplus.util.Lang;
 import com.cb2495.verityplus.util.Log;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
@@ -106,7 +107,7 @@ final class ApiKeyValidator {
 
         /** 带「[点击此处]重新尝试」的结论。 */
         static Result retryable(Level level, String message) {
-            return new Result(level, message, LinkTarget.RETRY, "重新尝试");
+            return new Result(level, message, LinkTarget.RETRY, Lang.text("guide.key.retry").getString());
         }
 
         /** 带「[点击此处]&lt;去平台&gt;」的结论。 */
@@ -149,7 +150,7 @@ final class ApiKeyValidator {
                 // 无效 Key：原句是「该 API Key 无效」+「新建一个 API Key 尝试」。
                 // 去掉链接后并成一句话，不再重复「该 API Key 无效」这半句，
                 // 免得这一行比输入框还长
-                merged = "请确保API Key有效，或新建一个 API Key";
+                merged = Lang.text("guide.key.ensure_valid").getString();
             } else {
                 merged = message + "，" + tailText;
             }
@@ -288,11 +289,11 @@ final class ApiKeyValidator {
      */
     static Result checkFormat(String apiKey) {
         if (hasControlChar(apiKey)) {
-            return new Result(Level.ERROR, "API Key 中不能包含换行或空格",
+            return new Result(Level.ERROR, Lang.text("guide.key.no_whitespace").getString(),
                     LinkTarget.NONE, null);
         }
         if (hasNonAscii(apiKey)) {
-            return new Result(Level.ERROR, "API Key 格式不正确（含非法字符）",
+            return new Result(Level.ERROR, Lang.text("guide.key.bad_chars").getString(),
                     LinkTarget.NONE, null);
         }
         return null;
@@ -426,7 +427,7 @@ final class ApiKeyValidator {
                     }
                 } catch (RuntimeException e) {
                     Log.warn("[ApiKeyCheck] CHECK=CRASHED | ERROR=" + e);
-                    result = Result.retryable(Level.WARN, "无法判断该 API Key 的可用性");
+                    result = Result.retryable(Level.WARN, Lang.text("guide.key.unknown").getString());
                 }
             }
             Result finalResult = result;
@@ -547,25 +548,25 @@ final class ApiKeyValidator {
         if (code >= 200 && code < 300) {
             // 有的服务商会用 200 + {"error":…} 表达失败，不能只看状态码
             if (body != null && body.contains("\"error\"") && !body.contains("\"data\"")) {
-                return new Result(Level.WARN, "无法判断该 API Key 的可用性", LinkTarget.NONE, null);
+                return new Result(Level.WARN, Lang.text("guide.key.unknown").getString(), LinkTarget.NONE, null);
             }
-            return Result.ok("该 API Key 可用");
+            return Result.ok(Lang.text("guide.key.ok").getString());
         }
         if (code == 401) {
-            return Result.linked(Level.ERROR, "该 API Key 无效", LinkTarget.NEW_KEY, "新建一个 API Key 尝试");
+            return Result.linked(Level.ERROR, Lang.text("guide.key.invalid").getString(), LinkTarget.NEW_KEY, Lang.text("guide.key.new_key").getString());
         }
         // Gemini 的无效 Key：400 INVALID_ARGUMENT（API_KEY_INVALID）
         if (code == 400 && body != null && body.contains("API_KEY_INVALID")) {
-            return Result.linked(Level.ERROR, "该 API Key 无效", LinkTarget.NEW_KEY, "新建一个 API Key 尝试");
+            return Result.linked(Level.ERROR, Lang.text("guide.key.invalid").getString(), LinkTarget.NEW_KEY, Lang.text("guide.key.new_key").getString());
         }
         if (code == 402) {
             // 链接的网址在界面层按提供商填（这里是纯逻辑，不该知道界面上选了谁）
-            return Result.linked(Level.WARN, "账户余额不足", LinkTarget.TOP_UP, "充值或等待额度重置");
+            return Result.linked(Level.WARN, Lang.text("guide.key.no_balance").getString(), LinkTarget.TOP_UP, Lang.text("guide.key.top_up").getString());
         }
         if (code == 429 || code >= 500) {
-            return Result.retryable(Level.WARN, "服务器繁忙");
+            return Result.retryable(Level.WARN, Lang.text("guide.key.busy").getString());
         }
-        return new Result(Level.WARN, "无法判断该 API Key 的可用性", LinkTarget.NONE, null);
+        return new Result(Level.WARN, Lang.text("guide.key.unknown").getString(), LinkTarget.NONE, null);
     }
 
     /** 连接阶段失败：写一行英文日志，并给出可重试的结论。 */
@@ -576,7 +577,7 @@ final class ApiKeyValidator {
                 + " | MS=" + elapsedMs
                 + " | VERDICT=" + Level.WARN
                 + " | ERROR=" + cause);
-        return Result.retryable(Level.WARN, "连接失败，请检查网络连接");
+        return Result.retryable(Level.WARN, Lang.text("guide.key.connection_failed").getString());
     }
 
     /** 日志用：响应体里有几个模型，或者是不是合法的 JSON。 */
