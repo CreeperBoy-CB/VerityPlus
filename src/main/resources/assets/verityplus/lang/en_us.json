@@ -1,5 +1,5 @@
 {
-  "_comment": "VerityPlus UI text. AI-assisted translation from zh_cn.Key structure see util/Lang.java. When adding new keys, zh_cn and en_us must be synced.",
+  "_comment": "VerityPlus UI text. This file is a translation; zh_cn is the source (AI-assisted translation from zh_cn). Key structure see util/Lang.java. When adding new keys, all four language files must be synced.",
 
   "verityplus.config.title": "Verity Config",
   "verityplus.config.tab.general": "General",

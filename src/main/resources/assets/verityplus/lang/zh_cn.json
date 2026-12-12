@@ -1,5 +1,5 @@
 {
-  "_comment": "VerityPlus 界面文案。键的构成见 util/Lang.java。加新键时这里的 zh_cn 与 en_us 必须同步。",
+  "_comment": "VerityPlus 界面文案，本文件是原文。其余三份语言由 AI 从此文件翻译（AI-assisted translation from zh_cn）。键的构成见 util/Lang.java。加新键时四份语言文件必须同步。",
 
   "verityplus.config.title": "Verity 配置",
   "verityplus.config.tab.general": "常规",

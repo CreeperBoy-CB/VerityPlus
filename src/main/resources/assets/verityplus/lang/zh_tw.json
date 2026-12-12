@@ -1,5 +1,5 @@
 {
-  "_comment": "VerityPlus 介面文案。鍵的構成見 util/Lang.java。加新鍵時這裡的 zh_cn 與 en_us 必須同步。",
+  "_comment": "VerityPlus 介面文案，本檔案是譯文；原文為 zh_cn（AI-assisted translation from zh_cn）。鍵的構成見 util/Lang.java。加新鍵時四份語言檔案必須同步。",
 
   "verityplus.config.title": "Verity 設定",
   "verityplus.config.tab.general": "一般",
