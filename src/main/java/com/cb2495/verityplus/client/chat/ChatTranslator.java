@@ -266,9 +266,50 @@ public final class ChatTranslator {
         return value;
     };
 
-    /** 纯数字 / 小数。 */
+    /**
+     * 同 {@link #ACCEPT_ANY}，但先把一个尾部句号剥掉。
+     *
+     * <h3>用在哪</h3>
+     * 原文把句号拼在变量<b>之后</b>的命令：
+     * <pre>
+     * "Verity's face set to " + face + "."      // VerityFaceCommand
+     * </pre>
+     * 词表登记的 suffix 是空串，于是 {@code raw} 是 {@code "smile."}，
+     * 整段会被当成值接到中文后面，中文里带着一个英文句点。
+     *
+     * <h3>为什么不是把句号登记成 suffix</h3>
+     * 那样 {@link Entry#render} 里的 {@code dot} 会因为 {@code suffix.endsWith(".")}
+     * 恒为真，输入<b>没有</b>句号时也会补一个出来。
+     * <p>剥掉之后，{@code dot} 由 {@code raw.endsWith(".")} 决定，
+     * 也就是「原文到底有没有句号」，与输入保持一致。
+     *
+     * <h3>剥完为空的值不接受</h3>
+     * 原文若是 {@code "Verity's face set to ."}（变量为空时的退化形态），
+     * 剥完是空串，交给 {@code ACCEPT_ANY} 判定为不认，
+     * 整句保持英文原文，比输出半句中文更好。
+     */
+    private static final UnaryOperator<String> ACCEPT_ANY_OPTIONAL_DOT =
+            value -> ACCEPT_ANY.apply(trimDot(value));
+
+    /**
+     * 纯数字 / 小数。
+     *
+     * <h3>为什么允许一个尾部句号</h3>
+     * 命令反馈的句号是在<b>变量之后</b>拼上去的，而且拼接顺序决定了它会被算进「值」里：
+     * <pre>
+     * "Karma updated to " + IntegerArgumentType.getInteger(...) + "."   // ChangeKarmaCommand
+     * </pre>
+     * 词表登记的是 {@code putTemplate("Karma updated to ", "好感度已调整到 ", "", NUMBER)}，
+     * suffix 为空串，所以 {@link Entry#render} 切出来的 {@code raw} 是 {@code "12."}。
+     * <p>早先这里用的是 {@code Pattern.matches("[-+]?\d+(?:\.\d+)?", value)}，
+     * 不认那个句号，于是返回 {@code null}、落到下一条词条、最终整句不替换——
+     * <b>{@code /changekarma karma 12} 的反馈一直显示英文</b>。
+     * <p>现在允许一个可选尾部句号，并在返回值里<b>去掉</b>它：
+     * 句号由 {@link Entry#render} 末尾统一补回（它已经算好了 {@code dot}），
+     * 这里再留一个就会变成 {@code "12.."}。
+     */
     private static final UnaryOperator<String> NUMBER = value ->
-            Pattern.matches("[-+]?\\d+(?:\\.\\d+)?", value) ? value : null;
+            Pattern.matches("[-+]?\\d+(?:\\.\\d+)?\\.?", value) ? trimDot(value) : null;
 
     /** 接口返回的原始 JSON：原样带过去，不加空格也不加标点。 */
     private static final UnaryOperator<String> ACCEPT_JSON = value ->
@@ -458,7 +499,17 @@ public final class ChatTranslator {
 
         // ---- VerityFaceCommand ----
         put("No Verity in this dimension.", "此维度中没有 Verity。");
-        putTemplate("Verity's face set to ", "Verity 的表情已设置为 ", "", ACCEPT_ANY);
+        // 原文是 "Verity's face set to " + face + "."，句号在变量<b>之后</b>，
+        // 会被当成值的一部分（"smile."），中文里就带着一个英文句点。
+        // <p>这里<b>不</b>把句号登记成 suffix：那样 {@code Entry.render} 的
+        // {@code dot} 恒为 true，输入没有句号时也会凭空补一个。
+        // 改成用一个先剥句号再校验的校验器——句号由 {@code Entry.render} 按
+        // 原文末尾究竟有没有句号来补回，与实际文本保持一致。
+        putTemplate("Verity's face set to ", "Verity 的表情已设置为 ", "", ACCEPT_ANY_OPTIONAL_DOT);
+        // 原文是 "Unknown face '" + face + "'. Faces: " + 可用表情列表，
+        // <b>没有</b>结尾句号，所以这里 suffix 留空——多写一个会凭空造出句点。
+        // 变量后面还跟着 " Faces: ..."，ACCEPT_ANY 的长度上限会挡掉它，
+        // 于是这条只对「没有表情列表」的形态生效，与改之前一致。
         putTemplate("Unknown face '", "未知表情 '", "", ACCEPT_ANY);
     }
 
