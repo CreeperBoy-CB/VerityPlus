@@ -23,7 +23,15 @@ import java.util.List;
  *   <tr><td>{@code AiApiPromptMixin}</td>
  *       <td>{@code AiAPI.getSystemPrompt} 等</td>
  *       <td><b>Verity</b> 改方法名或参数</td></tr>
+ *   <tr><td>{@code AudioHudTextMixin}</td>
+ *       <td>{@code AudioHudRenderer.onRenderOverlay}，以及它体内
+ *           {@code GuiGraphics.m_280056_} 两处、{@code Font.m_92895_} 一处</td>
+ *       <td><b>Verity</b> 改渲染逻辑 / <b>Minecraft</b> 改 SRG 名</td></tr>
  * </table>
+ * <p>{@code AudioHudTextMixin} 这一项<b>查不到</b>「方法体内的调用点还在不在」——
+ * 反射只能看到方法本身。它那三条注入都写了 {@code require = 0}，
+ * 名字对不上时只会静默失效，表现是录音时左下角仍是英文。所以这里只查
+ * {@code onRenderOverlay} 存在与否，调用点那层靠 {@link #checkAudioHud} 的说明。
  *
  * <h3>为什么必须主动检查</h3>
  * 所有 mixin 的 {@code injectors.defaultRequire} 都是 {@code 0}——
@@ -149,6 +157,7 @@ public final class MixinSelfCheck {
                 checkAiManager(found);
                 checkAiApi(found);
                 checkPlayerList(found);
+                checkAudioHud(found);
             }
         } catch (Throwable t) {
             // 自检本身绝不能影响启动
@@ -261,6 +270,49 @@ public final class MixinSelfCheck {
             }
         } catch (Throwable t) {
             found.add("PlayerList not found: " + t);
+        }
+    }
+
+    /**
+     * 检查 {@code AudioHudRenderer.onRenderOverlay}（左下角录音提示）。
+     *
+     * <h3>这一项只能查到「方法在不在」</h3>
+     * {@code AudioHudTextMixin} 的注入点是那个方法<b>体内</b>的两次
+     * {@code GuiGraphics.m_280056_} 和一次 {@code Font.m_92895_}。
+     * 反射看不到方法体，所以这里查不出调用点有没有变化。
+     * <p>真正的判据是运行期表现：按语音键录音时，左下角显示
+     * {@code ● 说些什么……} 就是生效了。
+     *
+     * <h3>2026-12-12 已实机验证通过</h3>
+     * 三条注入全部命中：两层文字都是中文，且居中位置正确
+     * （说明 {@code @WrapOperation} 那条宽度接管也生效了——
+     * 若只有文字变了、宽度没跟上，会看出明显偏左）。
+     * <p>所以<b>以后这里再变回英文，就一定是注入落空</b>，而不是「本来就没做」。
+     * 用 {@code javap -c} 看 {@code onRenderOverlay} 里 {@code m_280056_}
+     * 还有几处、顺序变没变，以及 {@code m_92895_} 是否还在。
+     *
+     * @param found 收集问题的列表
+     */
+    private static void checkAudioHud(List<String> found) {
+        try {
+            Class<?> clazz = Class.forName("varmite.verity.client.AudioHudRenderer",
+                    false, MixinSelfCheck.class.getClassLoader());
+            boolean hasOverlay = false;
+            for (Method method : clazz.getDeclaredMethods()) {
+                // 目标是 public static void onRenderOverlay(RenderGuiOverlayEvent.Post)
+                if ("onRenderOverlay".equals(method.getName())
+                        && method.getParameterCount() == 1
+                        && method.getReturnType() == void.class) {
+                    hasOverlay = true;
+                    break;
+                }
+            }
+            if (!hasOverlay) {
+                found.add("AudioHudRenderer.onRenderOverlay "
+                        + "(recording HUD label stays English)");
+            }
+        } catch (Throwable t) {
+            found.add("AudioHudRenderer not found: " + t);
         }
     }
 }
