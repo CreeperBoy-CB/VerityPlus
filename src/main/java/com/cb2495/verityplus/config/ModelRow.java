@@ -220,21 +220,26 @@ public final class ModelRow {
      * <p>模型名称排在最左，与「（请选择）」占位行同一个位置，也一起参与切换。
      */
     public enum SortColumn {
-        MODEL("模型名称"),
+        MODEL,
         /** 常见名称。 */
-        COMMON("常见名称"),
-        TOOL("工具调用"),
-        THINKING("深度思考"),
-        PRICE("价格 / RMB");
+        COMMON,
+        TOOL,
+        THINKING,
+        PRICE;
 
-        private final String label;
-
-        SortColumn(String label) {
-            this.label = label;
-        }
-
+        /**
+         * 表头文字。
+         *
+         * <h3>为什么不把中文写进枚举常量</h3>
+         * 枚举常量在<b>类加载时</b>构造，那时语言表可能还没就绪；
+         * 而且写死了就没法随语言变。现在先查
+         * {@code verityplus.column.<常量名>}，查不到才退回常量名本身，
+         * 保证任何情况下都不会显示成 {@code verityplus.column.MODEL}。
+         *
+         * @return 当前语言下的表头
+         */
         public String label() {
-            return label;
+            return com.cb2495.verityplus.util.Lang.enumText("column", name());
         }
     }
 

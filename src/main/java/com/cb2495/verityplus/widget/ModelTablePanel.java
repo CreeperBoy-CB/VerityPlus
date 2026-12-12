@@ -5,6 +5,7 @@ import com.cb2495.verityplus.config.ModelCatalog;
 import com.cb2495.verityplus.config.ModelRow;
 import com.cb2495.verityplus.config.ModelPresets;
 import com.cb2495.verityplus.guide.GuideTexts;
+import com.cb2495.verityplus.util.Lang;
 import com.cb2495.verityplus.util.Log;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -114,25 +115,36 @@ public class ModelTablePanel {
 
     // ---------- 文案 ----------
     /** 第 0 行：「还没选」的占位，与第 1 步的下拉框同一措辞。 */
-    public static final String PLACEHOLDER_LABEL = GuideTexts.PLACEHOLDER_LABEL;
+    
     /** 最后一行。 */
-    public static final String CUSTOM_LABEL = GuideTexts.CUSTOM_LABEL;
+    
     /** 自定义输入框的提示。 */
-    public static final String CUSTOM_HINT = GuideTexts.CUSTOM_HINT;
+    
     /** 搜索框的提示。 */
-    public static final String SEARCH_HINT = GuideTexts.SEARCH_HINT;
+    
     /** 搜索按钮上的字。用字体里现成的符号，不依赖彩色 emoji。 */
     public static final String SEARCH_SYMBOL = GuideTexts.SEARCH_SYMBOL;
 
     /** 表格下方外侧的两行注解。 */
-    private static final String[] NOTES = {GuideTexts.NOTE_CAPABILITY, GuideTexts.NOTE_PRICE};
+    
 
     /** 能力三态在格子里的字。 */
     private static final String MARK_YES = "✅";
     private static final String MARK_NO = "❌";
-    private static final String MARK_UNKNOWN = "未知";
+
+    /**
+     * 表格下方外侧的两行注解。
+     * <p>改成方法是必需的：注解文字现在来自 lang，而 lang 在类加载时还没就绪，
+     * 写进静态数组会被永久钉在键名上。每次绘制现取。
+     */
+    private static java.util.List<String> notes() {
+        return java.util.List.of(
+                GuideTexts.noteCapability().getString(),
+                GuideTexts.notePrice().getString());
+    }
+    private static final String MARK_UNKNOWN_KEY = "model.unknown_mark";
     /** 没有价格时的字。 */
-    private static final String PRICE_UNKNOWN = "未知";
+    private static final String PRICE_UNKNOWN_KEY = "model.unknown_mark";
 
     private final Minecraft minecraft;
     private final Font font;
@@ -467,10 +479,10 @@ public class ModelTablePanel {
         int boxWidth = Math.max(60, buttonX - SEARCH_GAP - boxLeft);
 
         EditBox box = new EditBox(this.font, boxLeft, boxY, boxWidth, SEARCH_HEIGHT,
-                Component.literal(SEARCH_HINT));
+                GuideTexts.searchHint());
         box.setMaxLength(128);
         box.setValue(query);
-        box.setHint(Component.literal(SEARCH_HINT)
+        box.setHint(GuideTexts.searchHint()
                 .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
         box.setResponder(text -> {
             if (Objects.equals(this.query, text)) return;
@@ -483,7 +495,7 @@ public class ModelTablePanel {
 
         SearchButton button = new SearchButton(buttonX, boxY, SEARCH_BUTTON_SIZE, SEARCH_HEIGHT,
                 Component.literal(SEARCH_SYMBOL), btn -> applySearch());
-        button.setTooltip(Tooltip.create(Component.literal("搜索")));
+        button.setTooltip(Tooltip.create(Lang.text("model.search")));
         this.searchButton = button;
         adder.apply(button);
 
@@ -496,10 +508,10 @@ public class ModelTablePanel {
         // 先记下旧的是不是聚焦着，建好新的之后再补回去。
         boolean wasCustomFocused = customBox != null && customBox.isFocused();
         CustomModelEditBox custom = new CustomModelEditBox(this.font, 0, 0, 40, ROW_HEIGHT,
-                Component.literal(CUSTOM_LABEL));
+                Component.literal(GuideTexts.customLabel()));
         custom.setMaxLength(128);
         custom.setValue(customValue);
-        custom.setHint(Component.literal(CUSTOM_HINT)
+        custom.setHint(GuideTexts.customHint()
                 .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
         custom.setResponder(this::onCustomEdited);
         this.customBox = custom;
@@ -604,7 +616,7 @@ public class ModelTablePanel {
     public static int notesHeight(Font font, int availableWidth) {
         if (availableWidth <= 0) return 0;
         int lines = 0;
-        for (String note : NOTES) {
+        for (String note : notes()) {
             lines += wrapText(font, note, availableWidth).size();
         }
         if (lines == 0) return 0;
@@ -930,7 +942,7 @@ public class ModelTablePanel {
                     selected ? COLOR_ACCENT : COLOR_TEXT, false);
 
             // 2. 将使用模型：xxx
-            String modelText = "将使用模型：" + preset.display();
+            String modelText = Lang.textOrArgs("model.will_use", preset.display());
             int modelX = labelRight + PRESET_CELL_PAD;
             graphics.drawString(this.font, trimToWidth(modelText,
                             presetPriceX() - modelX - PRESET_CELL_PAD),
@@ -956,7 +968,7 @@ public class ModelTablePanel {
         // 下方说明：只有价格这一条（基础模式没有能力列）。
         // 用「注：」而不是「注2：」——这一屏没有注1，编号会让人以为漏了一行
         int noteWidth = right - left - 8;
-        for (String line : wrapText(this.font, GuideTexts.NOTE_PRICE_BASIC, noteWidth)) {
+        for (String line : wrapText(this.font, GuideTexts.notePriceBasic().getString(), noteWidth)) {
             graphics.drawString(this.font, Component.literal(line), left + 4, noteY,
                     COLOR_NOTE, false);
             noteY += this.font.lineHeight + NOTE_LINE_GAP;
@@ -982,13 +994,44 @@ public class ModelTablePanel {
         return Math.max(minForModel, Math.min(priceLeft, right - 40));
     }
 
-    /** 第 {@code index} 行的价格文本（不含绘制）。 */
+    /**
+     * 第 {@code index} 行的价格文本（不含绘制）。
+     *
+     * <h3>为什么价格单位是「RMB + 键」拼起来的</h3>
+     * 表格里已经有 {@code 5.4/32.4/0.54} 这样三个数字叠在一起，
+     * 单位必须短。{@code RMB} 是货币代码，各语言都这么写，
+     * 直接硬编码既省一条键又不会翻歪；
+     * 只有「百万Token」是真正的词，走 {@code model.price.unit}。
+     * <p>拼出来的形状是 {@code 价格：5.4/32.4/0.54 RMB/百万Token}。
+     */
     private String presetPriceText(int index) {
         AiModelInfo.Price price = index < presetPrices.size() ? presetPrices.get(index) : null;
-        if (price == null) return "价格：未知";
-        // 免费的不加单位：那串「元/百万Token」对 0 元没有意义，还会让单元格变挤
-        if (price.isFree()) return "价格：免费";
-        return "价格：" + price.compact() + " 元/百万Token";
+        if (price == null) return Lang.text("model.price.unknown").getString();
+        // 免费的不加单位：那串单位对 0 元没有意义，还会让单元格变挤
+        if (price.isFree()) return Lang.text("model.price.free").getString();
+        // 「RMB」硬编码，只有「/百万Token」走键——见方法注释
+        return Lang.textOrArgs("model.price.paid", price.compact(), unit());
+    }
+
+    /**
+     * 价格单位：{@code RMB/百万Token}。
+     * <p>货币代码 {@code RMB} 不翻译，硬编码拼在前面；
+     * 只有「/百万Token」走 {@code model.price.unit}。
+     * <p>缺译文时退回中文原文而不是露出键名——单位露成
+     * {@code RMB/verityplus.model.price.unit} 比不翻还难看。
+     *
+     * @return 价格单位
+     */
+    private static String unit() {
+        String full = "verityplus.model.price.unit";
+        try {
+            if (net.minecraft.client.resources.language.I18n.exists(full)) {
+                return "RMB/" + net.minecraft.client.resources.language.I18n.get(full);
+            }
+        } catch (RuntimeException | LinkageError e) {
+            // 语言表未就绪：退到下面的原文
+        }
+        return "RMB/百万Token";
     }
 
     /**
@@ -1199,13 +1242,13 @@ public class ModelTablePanel {
         int textY = y + (ROW_HEIGHT - this.font.lineHeight) / 2;
 
         if (index == 0) {
-            drawCell(graphics, 0, PLACEHOLDER_LABEL, textY,
+            drawCell(graphics, 0, GuideTexts.placeholderLabel(), textY,
                     selectedModel == null && !customSelected ? COLOR_ACCENT : COLOR_TEXT_DIM);
             return;
         }
         if (index == totalRowCount() - 1) {
             // 自定义行：右列是输入框，由 drawCustomBoxOverlay 盖上去，这里只画左列
-            drawCell(graphics, 0, CUSTOM_LABEL, textY,
+            drawCell(graphics, 0, GuideTexts.customLabel(), textY,
                     customSelected ? COLOR_ACCENT : COLOR_TEXT);
             return;
         }
@@ -1229,7 +1272,7 @@ public class ModelTablePanel {
 
         // 5. 价格
         drawScrollingCell(graphics, index, 4,
-                row.hasPrice() ? row.price().compact() : PRICE_UNKNOWN, textY,
+                row.hasPrice() ? row.price().compact() : Lang.text(PRICE_UNKNOWN_KEY).getString(), textY,
                 row.hasPrice() ? hovered ? COLOR_TEXT_FOCUS : COLOR_TEXT : COLOR_TEXT_DIM,
                 mouseX, mouseY, y);
     }
@@ -1241,7 +1284,7 @@ public class ModelTablePanel {
         String text = switch (capability) {
             case SUPPORTED -> MARK_YES;
             case UNSUPPORTED -> MARK_NO;
-            case UNKNOWN -> MARK_UNKNOWN;
+            case UNKNOWN -> Lang.text(MARK_UNKNOWN_KEY).getString();
         };
         int color = switch (capability) {
             case SUPPORTED -> COLOR_OK;
@@ -1317,7 +1360,7 @@ public class ModelTablePanel {
     private void drawNotes(GuiGraphics graphics) {
         if (notesWidth <= 0) return;
         int y = tableBottomEdge() + NOTE_TOP_GAP;
-        for (String note : NOTES) {
+        for (String note : notes()) {
             for (String line : wrapText(this.font, note, notesWidth)) {
                 graphics.drawString(this.font, Component.literal(line), left + NOTE_INSET, y,
                         COLOR_NOTE, false);
@@ -1370,7 +1413,7 @@ public class ModelTablePanel {
         if (!customSelected && !customValue.isEmpty()) {
             if (mouseX >= x0 && mouseX < x0 + width && mouseY >= y && mouseY < y + ROW_HEIGHT) {
                 graphics.renderTooltip(this.font,
-                        Component.literal("当前使用表内模型；点这里可改用自定义模型名"),
+                        Lang.text("model.tooltip.in_table"),
                         mouseX, mouseY);
             }
         }
@@ -1406,7 +1449,7 @@ public class ModelTablePanel {
         if (customSelected) return;
 
         graphics.renderTooltip(this.font,
-                List.of(Component.literal("点击后在这里输入模型标识").withStyle(ChatFormatting.WHITE)),
+                List.of(Lang.mutable("model.tooltip.custom_input").withStyle(ChatFormatting.WHITE)),
                 java.util.Optional.empty(), mouseX, mouseY);
     }
 
@@ -1427,24 +1470,24 @@ public class ModelTablePanel {
         if (column == 4) {
             AiModelInfo.Price price = row.price();
             if (price == null) {
-                lines.add(Component.literal("价格：未知").withStyle(ChatFormatting.GRAY));
+                lines.add(Lang.mutable("model.price.unknown").withStyle(ChatFormatting.GRAY));
                 return lines;
             }
             // 免费模型不必逐项列 0：那三行读起来像「数据缺失」
             if (price.isFree()) {
-                lines.add(Component.literal("价格：免费").withStyle(ChatFormatting.WHITE));
+                lines.add(Lang.mutable("model.price.free").withStyle(ChatFormatting.WHITE));
                 return lines;
             }
-            lines.add(Component.literal("百万Token输入：" + value(price.input()) + " 元")
+            lines.add(Component.literal(Lang.textOrArgs("model.price.input", value(price.input()), unit()))
                     .withStyle(ChatFormatting.WHITE));
-            lines.add(Component.literal("百万Token输出：" + value(price.output()) + " 元")
+            lines.add(Component.literal(Lang.textOrArgs("model.price.output", value(price.output()), unit()))
                     .withStyle(ChatFormatting.WHITE));
             if (price.cache() != null) {
-                lines.add(Component.literal("百万Token输出（缓存命中）：" + value(price.cache()) + " 元")
+                lines.add(Component.literal(Lang.textOrArgs("model.price.cache", value(price.cache()), unit()))
                         .withStyle(ChatFormatting.WHITE));
             }
             if (row.peak() != null && row.peak().price() != null) {
-                lines.add(Component.literal("非高峰时段：" + row.peak().price().compact() + " 元")
+                lines.add(Component.literal(Lang.textOrArgs("model.price.offpeak", row.peak().price().compact(), unit()))
                         .withStyle(ChatFormatting.GRAY));
                 if (row.peak().note() != null) {
                     lines.add(Component.literal(row.peak().note()).withStyle(ChatFormatting.GRAY));
@@ -1463,11 +1506,11 @@ public class ModelTablePanel {
 
         if (column == 2 || column == 3) {
             ModelCatalog.Capability capability = column == 2 ? row.tool() : row.thinking();
-            String what = column == 2 ? "工具调用" : "深度思考";
+            String what = column == 2 ? Lang.text("model.cap.tools").getString() : Lang.text("model.cap.think").getString();
             String value = switch (capability) {
-                case SUPPORTED -> "支持";
-                case UNSUPPORTED -> "不支持";
-                case UNKNOWN -> "未知（接口与信息表都没有给出）";
+                case SUPPORTED -> Lang.text("model.cap.supported").getString();
+                case UNSUPPORTED -> Lang.text("model.cap.unsupported").getString();
+                case UNKNOWN -> Lang.text("model.cap.unknown").getString();
             };
             lines.add(Component.literal(what + "：" + value).withStyle(TOOLTIP_GRAY_COLOR));
             return lines;
@@ -1736,7 +1779,7 @@ public class ModelTablePanel {
         void drawHint(GuiGraphics graphics) {
             if (!needsHint()) return;
             graphics.drawString(Minecraft.getInstance().font,
-                    Component.literal(CUSTOM_HINT).withStyle(ChatFormatting.ITALIC),
+                    GuideTexts.customHint().copy().withStyle(ChatFormatting.ITALIC),
                     getX() + 4, getY() + (getHeight() - 8) / 2, 0xFF777777, false);
         }
     }

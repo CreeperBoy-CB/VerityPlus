@@ -1,5 +1,7 @@
 package com.cb2495.verityplus.screen;
 
+import com.cb2495.verityplus.util.Lang;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -21,7 +23,18 @@ public final class RestartPrompt {
      * <p>确认则直接结束游戏进程；取消时：在存档里就回到游戏，否则回主界面。
      */
     public static void show() {
-        show("重启游戏以应用配置", "配置已保存，是否重启游戏？");
+        Minecraft mc = Minecraft.getInstance();
+        mc.setScreen(new ConfirmScreen(confirmed -> {
+            if (confirmed) {
+                mc.stop();
+            } else if (mc.player != null) {
+                mc.setScreen(null);
+            } else {
+                mc.setScreen(new TitleScreen());
+            }
+        },
+                Lang.text("restart.title"),
+                Lang.text("restart.message")));
     }
 
     /** 用自定义文案弹出重启确认框；交互行为与 {@link #show()} 相同。 */

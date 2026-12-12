@@ -2,6 +2,7 @@ package com.cb2495.verityplus.screen;
 
 import com.cb2495.verityplus.config.GameState;
 import com.cb2495.verityplus.config.VerityConfigManager;
+import com.cb2495.verityplus.util.Lang;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -53,19 +54,18 @@ public final class ResumePrompt {
                         mc.setScreen(GuideScreen.start(null));
                     }
                 },
-                Component.literal("配置未完成"),
-                Component.literal("上次的配置未完成（停在" + where + "）。\n"
-                        + "是否接着上次继续？选「从头开始」将回到欢迎页重新配置。"),
+                Lang.text("resume.title"),
+                Component.literal(Lang.textOrArgs("resume.message", where)),
                 // 默认的「是 / 否」读不出差异，换成明确动词
-                Component.literal("继续"),
-                Component.literal("从头开始")));
+                Lang.text("resume.continue"),
+                Lang.text("resume.restart")));
     }
 
     /** 用玩家看得懂的说法描述停在哪一页。 */
     private static String describeCurrentPage() {
-        if (GameState.atStartPage()) return "欢迎页";
-        if (GameState.atFinishPage()) return "结束页";
-        return "第 " + GameState.step() + " 步";
+        if (GameState.atStartPage()) return Lang.text("resume.page.start").getString();
+        if (GameState.atFinishPage()) return Lang.text("resume.page.finish").getString();
+        return Lang.textOrArgs("resume.page.step", GameState.step());
     }
 
     /**

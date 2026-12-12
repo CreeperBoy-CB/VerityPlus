@@ -101,14 +101,28 @@ public final class AiModelInfo {
          * 按 {@code 输入/输出/缓存} 拼成一行；缺的写「?」。
          * <p>免费模型直接写「免费」而不是 {@code 0/0/0}：
          * 后者读起来像「价格未知的占位」，白白让人犹豫一下。
+         *
+         * <h3>这两处文字走 lang</h3>
+         * 「免费」与「?」会直接出现在模型表的价格列里，是给玩家看的字。
+         * 写死中文的话，非简中界面上就只有这一格是中文，其它格是译文或键名，
+         * 混在一起很突兀。
+         * <p>键查得到用译文，查不到退回常量——{@code verityplus.price.*}
+         * 这种字样绝不能出现在表格里。
          */
         public String compact() {
-            if (isFree()) return "免费";
+            if (isFree()) return priceText("free", "免费");
             return value(input) + "/" + value(output) + "/" + value(cache);
         }
 
         private static String value(Double v) {
-            return v == null ? "?" : format(v);
+            return v == null ? priceText("unknown_value", "?") : format(v);
+        }
+
+        /** 查 {@code verityplus.price.<key>}；没有译文时用 {@code fallback}。 */
+        private static String priceText(String key, String fallback) {
+            // 复用 Lang.enumText 的兜底：拿不到译文就返回 fallback，绝不显示键名
+            String got = com.cb2495.verityplus.util.Lang.enumText("price", key);
+            return key.equals(got) ? fallback : got;
         }
     }
 

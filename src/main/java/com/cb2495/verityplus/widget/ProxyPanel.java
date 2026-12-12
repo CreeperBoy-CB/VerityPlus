@@ -337,7 +337,7 @@ public final class ProxyPanel {
     private void beginProbe(ProxyConfig.Settings candidate) {
         this.probing = true;
         this.probeCandidate = candidate;
-        setFeedback(Lang.text("guide.proxy.checking", candidate.host() + ":" + candidate.port()).getString(),
+        setFeedback(Lang.textOrArgs("guide.proxy.checking", candidate.host() + ":" + candidate.port()),
                 COLOR_TITLE_ACTIVE);
         if (applyButton != null) applyButton.active = false;
 
@@ -363,7 +363,7 @@ public final class ProxyPanel {
         }
         ProxyConfig.set(candidate);
         ProxyConfig.save();
-        setFeedback(Lang.text("guide.proxy.applied", candidate.describe()).getString(), COLOR_TITLE_ACTIVE);
+        setFeedback(Lang.textOrArgs("guide.proxy.applied", candidate.describe()), COLOR_TITLE_ACTIVE);
         onApplied.accept(candidate);
     }
 
@@ -463,7 +463,7 @@ public final class ProxyPanel {
     private String titleText() {
         ProxyConfig.Settings active = ProxyConfig.get();
         if (active.usable()) {
-            return Lang.text("guide.proxy.title_active", active.describe()).getString();
+            return Lang.textOrArgs("guide.proxy.title_active", active.describe());
         }
         if (active.enabled()) {
             return Lang.text("guide.proxy.title_incomplete").getString();

@@ -2,10 +2,15 @@ package com.cb2495.verityplus.config;
 
 import com.cb2495.verityplus.util.Log;
 
+import com.cb2495.verityplus.util.Lang;
+
 import java.util.ArrayList;
 import java.util.Collections;
+
 import java.util.LinkedHashMap;
+
 import java.util.List;
+
 import java.util.Map;
 
 /**
@@ -75,6 +80,21 @@ public final class Providers {
         REGISTRY.put(provider.name(), provider);
     }
 
+    /**
+     * 造一个模型项。
+     *
+     * <h3>说明保持原文，不查 lang</h3>
+     * 这张表在<b>类加载的静态块</b>里构建。若在此时调用 {@code Lang.text(...)}，
+     * 就会在语言表尚未就绪时求值——2026-12-12 这么写了一次，
+     * 结果整个配置引导打不开。
+     * <p>而且 {@link Model#desc()} 目前<b>没有任何界面在读</b>
+     * （{@link #modelsFor} 也没有调用方），所以这里根本不需要翻译：
+     * 保留原文，将来真要显示时再在读取处翻译。
+     */
+    private static Model model(String id, String note) {
+        return new Model(id, note);
+    }
+
     static {
         put(new Provider("DeepSeek",
                 "https://api.deepseek.com/v1",
@@ -82,8 +102,8 @@ public final class Providers {
                 "DEEPSEEK_CHAT",
                 "https://platform.deepseek.com/api_keys",
                 List.of(
-                        new Model("deepseek-flash", "低价、快速"),
-                        new Model("deepseek-v4-pro", "深度思考，旗舰"))));
+                        model("deepseek-flash", "低价、快速"),
+                        model("deepseek-v4-pro", "深度思考，旗舰"))));
 
         put(new Provider("智谱 (GLM)",
                 "https://open.bigmodel.cn/api/paas/v4",
@@ -91,16 +111,16 @@ public final class Providers {
                 "OPENAI_CHAT_COMPAT",
                 "https://open.bigmodel.cn/console/overview",
                 List.of(
-                        new Model("glm-4-flash", "免费、文本生成"),
-                        new Model("glm-4.7-flash", "免费、深度思考"),
-                        new Model("glm-4-flash-250414", "免费、文本生成"),
-                        new Model("glm-5.3-flash", "低价、深度思考"),
-                        new Model("glm-4.7-flash-x", "付费、深度思考"),
-                        new Model("glm-4.7", "付费、深度思考"),
-                        new Model("glm-4.5-air", "付费、深度思考"),
-                        new Model("glm-4.6", "付费、深度思考"),
-                        new Model("glm-5.2", "付费、深度思考"),
-                        new Model("glm-5.3", "付费、旗舰"))));
+                        model("glm-4-flash", "免费、文本生成"),
+                        model("glm-4.7-flash", "免费、深度思考"),
+                        model("glm-4-flash-250414", "免费、文本生成"),
+                        model("glm-5.3-flash", "低价、深度思考"),
+                        model("glm-4.7-flash-x", "付费、深度思考"),
+                        model("glm-4.7", "付费、深度思考"),
+                        model("glm-4.5-air", "付费、深度思考"),
+                        model("glm-4.6", "付费、深度思考"),
+                        model("glm-5.2", "付费、深度思考"),
+                        model("glm-5.3", "付费、旗舰"))));
 
         put(new Provider("阿里云百炼 (通义千问)",
                 "https://dashscope.aliyuncs.com/compatible-mode/v1",
@@ -108,11 +128,11 @@ public final class Providers {
                 "OPENAI_CHAT_COMPAT",
                 "https://bailian.console.aliyun.com/?apiKey=1",
                 List.of(
-                        new Model("qwen3.6-flash", "低成本、轻量极速"),
-                        new Model("qwen3-turbo", "低成本、轻量极速"),
-                        new Model("qwen3.7-plus", "付费、均衡主力"),
-                        new Model("qwen3.8-max", "付费、旗舰"),
-                        new Model("qwen3.7-max", "付费、旗舰"))));
+                        model("qwen3.6-flash", "低成本、轻量极速"),
+                        model("qwen3-turbo", "低成本、轻量极速"),
+                        model("qwen3.7-plus", "付费、均衡主力"),
+                        model("qwen3.8-max", "付费、旗舰"),
+                        model("qwen3.7-max", "付费、旗舰"))));
 
         put(new Provider("Kimi",
                 "https://api.moonshot.cn/v1",
@@ -120,12 +140,12 @@ public final class Providers {
                 "OPENAI_CHAT_COMPAT",
                 "https://platform.moonshot.cn/console/api-keys",
                 List.of(
-                        new Model("kimi-k2.6", "付费、思考/非思考"),
-                        new Model("kimi-k2.5", "付费、思考/非思考"),
-                        new Model("kimi-k3", "付费、旗舰"),
-                        new Model("moonshot-v1-128k", "付费、纯文本"),
-                        new Model("moonshot-v1-32k", "付费、纯文本"),
-                        new Model("moonshot-v1-8k", "付费、纯文本"))));
+                        model("kimi-k2.6", "付费、思考/非思考"),
+                        model("kimi-k2.5", "付费、思考/非思考"),
+                        model("kimi-k3", "付费、旗舰"),
+                        model("moonshot-v1-128k", "付费、纯文本"),
+                        model("moonshot-v1-32k", "付费、纯文本"),
+                        model("moonshot-v1-8k", "付费、纯文本"))));
 
         put(new Provider(CUSTOM, "", "", "OPENAI_CHAT_COMPAT", "", List.of()));
     }
@@ -286,34 +306,34 @@ public final class Providers {
      */
     private static List<PickerOption> pickerTemplate() {
         List<PickerOption> list = new ArrayList<>();
-        list.add(new PickerOption(PICKER_PLACEHOLDER, "选择一个你中意的 AI 提供商",
+        list.add(new PickerOption(PICKER_PLACEHOLDER, Lang.text("guide.provider.placeholder_desc").getString(),
                 null, null, null, "", "", ""));
         // GROQ：Cloudflare 按 loc=CN 在边缘直接 403，连 /chat/completions 都发不出去，
         // 所以措辞说的是「API 无法访问」，而官网 groq.com 静态页其实能打开
-        list.add(new PickerOption("GROQ", "极速输出，有免费额度，国内API无法访问",
-                GROQ, null, "已切换为 GROQ，但模型尚未配置",
+        list.add(new PickerOption("GROQ", Lang.text("guide.provider.groq_desc").getString(),
+                GROQ, null, Lang.text("guide.provider.groq_note").getString(),
                 "https://console.groq.com/keys",
                 "https://console.groq.com/settings/billing",
                 "https://console.groq.com/login"));
-        list.add(new PickerOption("DeepSeek", "对话自然，擅长深度思考，性价比高，分峰谷计费",
+        list.add(new PickerOption("DeepSeek", Lang.text("guide.provider.deepseek_desc").getString(),
                 OPENAI, "https://api.deepseek.com/v1", null,
                 "https://platform.deepseek.com/api_keys",
                 "https://platform.deepseek.com/top_up",
                 "https://platform.deepseek.com/sign_in"));
-        list.add(new PickerOption("智谱", "试玩首选，上手轻便，有免费模型与免费额度，部分时间段可能反应迟钝",
+        list.add(new PickerOption("智谱", Lang.text("guide.provider.zhipu_desc").getString(),
                 OPENAI, "https://open.bigmodel.cn/api/paas/v4", null,
                 "https://open.bigmodel.cn/console/apikeys",
                 "https://open.bigmodel.cn/console/finance",
                 "https://open.bigmodel.cn/login"));
         // ChatGPT 是 OPENAI 路径，aiEndpoint 对它是真的会被读，所以这里要写
-        list.add(new PickerOption("ChatGPT", "能力顶尖，功能强大，价格偏高，国内无法正常访问",
+        list.add(new PickerOption("ChatGPT", Lang.text("guide.provider.chatgpt_desc").getString(),
                 OPENAI, "https://api.openai.com/v1", null,
                 "https://platform.openai.com/api-keys",
                 "https://platform.openai.com/settings/organization/billing/overview",
                 "https://platform.openai.com/signup"));
         // Gemini：GoogleGenAiChatModel 不用 endpoint，留 null
-        list.add(new PickerOption("Gemini", "聪慧（？），有免费额度，国内无法正常访问",
-                GEMINI, null, "已切换为 Gemini，但模型尚未配置",
+        list.add(new PickerOption("Gemini", Lang.text("guide.provider.gemini_desc").getString(),
+                GEMINI, null, Lang.text("guide.provider.gemini_note").getString(),
                 "https://aistudio.google.com/app/apikey",
                 "https://aistudio.google.com/app/billing",
                 "https://aistudio.google.com/"));
@@ -328,19 +348,19 @@ public final class Providers {
         // 而该域名在境内被阻断（recaptcha.net 镜像能通，Google 主站不能）。
         // 换成 GitHub 登录也一样：OAuth 本身走得通，回来后仍要过同一道校验。
         // 所以对外措辞只说「无法注册账号」——API 确实能连，不该说成完全不可访问。
-        list.add(new PickerOption("OpenRouter", "一个模型集合中转站，聚合大量模型（含免费模型），国内无法注册账号",
+        list.add(new PickerOption("OpenRouter", Lang.text("guide.provider.openrouter_desc").getString(),
                 OPENAI, null, null,
                 "https://openrouter.ai/settings/keys",
                 "https://openrouter.ai/settings/credits",
                 "https://openrouter.ai/sign-up"));
         // Mistral：MistralAiChatModel 不用 endpoint，留 null
-        list.add(new PickerOption("Mistral", "多语言表现佳，有免费额度，国内无法正常访问",
+        list.add(new PickerOption("Mistral", Lang.text("guide.provider.mistral_desc").getString(),
                 OPENAI, null, null,
                 "https://console.mistral.ai/api-keys/",
                 "https://console.mistral.ai/billing/",
                 "https://console.mistral.ai/"));
         list.add(new PickerOption(CUSTOM_LABEL,
-                "接入你自己使用的 AI API，仅限 OpenAI 接口", OPENAI, null, null, "", "", ""));
+                Lang.text("guide.provider.custom_desc").getString(), OPENAI, null, null, "", "", ""));
         return list;
     }
 

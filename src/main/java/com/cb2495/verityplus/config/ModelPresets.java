@@ -32,17 +32,22 @@ public final class ModelPresets {
 
     /** 一档预设。 */
     public enum Tier {
-        FAST("快速"),
-        SMART("专家");
+        FAST,
+        SMART;
 
-        private final String label;
-
-        Tier(String label) {
-            this.label = label;
-        }
-
+        /**
+         * 档位的显示名。
+         *
+         * <h3>为什么不把中文写进枚举常量</h3>
+         * 枚举常量在<b>类加载时</b>构造，那时语言表可能还没就绪；
+         * 而且写死了就没法随语言变。现在先查 {@code verityplus.tier.<常量名>}，
+         * 查不到才退回常量名本身（{@code FAST} / {@code SMART}），
+         * 保证任何情况下都不会显示成 {@code verityplus.tier.FAST}。
+         *
+         * @return 当前语言下的档位名
+         */
         public String label() {
-            return label;
+            return com.cb2495.verityplus.util.Lang.enumText("tier", name());
         }
     }
 

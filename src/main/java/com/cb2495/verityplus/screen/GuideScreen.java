@@ -293,7 +293,7 @@ public class GuideScreen extends Screen {
     private static ModelRefreshState modelRefreshState = ModelRefreshState.IDLE;
 
     /** 第 3 步的顶部正文。 */
-    private static final String MODEL_QUESTION = GuideTexts.MODEL_QUESTION;
+    
 
 
     /** 等到点要发起的 Key 校验的时间戳；{@code <= 0} 表示当前没有排队的校验。 */
@@ -855,7 +855,7 @@ public class GuideScreen extends Screen {
     
 
     /** 第 1 步的标题。 */
-    private static final String PROVIDER_QUESTION = GuideTexts.PROVIDER_QUESTION;
+    
 
     /**
      * 列表左右两侧与屏幕边缘的留白。
@@ -1370,7 +1370,7 @@ public class GuideScreen extends Screen {
     private void renderProviderStep(GuiGraphics graphics, int mouseX, int mouseY) {
         int centerX = this.width / 2;
 
-        centeredText(graphics, Component.literal(PROVIDER_QUESTION), centerX, providerQuestionY(), COLOR_BODY);
+        centeredText(graphics, GuideTexts.providerQuestion(), centerX, providerQuestionY(), COLOR_BODY);
 
         renderProviderList(graphics, mouseX, mouseY);
         renderOllamaLink(graphics, mouseX, mouseY);
@@ -1432,7 +1432,7 @@ public class GuideScreen extends Screen {
     // ================= 第 2 步：填 API Key =================
 
     /** 第 2 步的标题正文：不折行的前提下放在标题行下方，与第 1 步的问题行同一高度。 */
-    private static final String API_KEY_QUESTION = GuideTexts.API_KEY_QUESTION;
+    
 
     /** 第 2 步「填入 API Key」的输入框占位提示。 */
     
@@ -1922,7 +1922,7 @@ public class GuideScreen extends Screen {
      */
     private void renderApiKeyStep(GuiGraphics graphics, int mouseX, int mouseY) {
         int centerX = this.width / 2;
-        centeredText(graphics, Component.literal(API_KEY_QUESTION), centerX, providerQuestionY(), COLOR_BODY);
+        centeredText(graphics, GuideTexts.apiKeyQuestion(), centerX, providerQuestionY(), COLOR_BODY);
     }
 
     /**
@@ -2325,7 +2325,7 @@ public class GuideScreen extends Screen {
      */
     private void renderModelStep(GuiGraphics graphics, int mouseX, int mouseY) {
         int centerX = this.width / 2;
-        centeredText(graphics, Component.literal(MODEL_QUESTION), centerX, providerQuestionY(), COLOR_BODY);
+        centeredText(graphics, GuideTexts.modelQuestion(), centerX, providerQuestionY(), COLOR_BODY);
 
         ModelTablePanel panel = modelPanel();
         panel.layout(modelTableLeft(), modelTableRight(), modelTableTop(), modelTableBottom(),
@@ -2338,7 +2338,7 @@ public class GuideScreen extends Screen {
         // 但基础模式有预设可用，不适用这一套——那种情况走下面的正常渲染。
         if (panel.isEmpty() && !panel.isBasicMode()) {
             panel.setHintAnchorY(providerQuestionY() + this.font.lineHeight + 10);
-            centeredText(graphics, Component.literal(MODEL_LIST_MISSING), centerX, panel.noModelsHintY(), COLOR_CHECK_WARN);
+            centeredText(graphics, Lang.text(MODEL_LIST_MISSING_KEY), centerX, panel.noModelsHintY(), COLOR_CHECK_WARN);
             panel.render(graphics, mouseX, mouseY);
             // 「数据为空」时刷新中的提示仍然有用（是在等它回来，还不算失败）
             drawModelNoListStatus(graphics, centerX);
@@ -2359,11 +2359,11 @@ public class GuideScreen extends Screen {
         int color;
         switch (modelRefreshState) {
             case LOADING -> {
-                text = "正在重新获取……";
+                text = Lang.text("guide.model.refetching").getString();
                 color = COLOR_CHECK_PENDING;
             }
             case FAILED -> {
-                text = "请确认 API Key 正确、网络可用，或直接填写模型标识";
+                text = Lang.text("guide.model.refetch_failed").getString();
                 color = COLOR_NEUTRAL;
             }
             default -> {
@@ -2383,11 +2383,11 @@ public class GuideScreen extends Screen {
         int color;
         switch (modelRefreshState) {
             case LOADING -> {
-                text = "正在刷新模型列表……";
+                text = Lang.text("guide.model.refreshing").getString();
                 color = COLOR_CHECK_PENDING;
             }
             case FAILED -> {
-                text = "模型列表刷新失败，当前显示的是上次的缓存";
+                text = Lang.text("guide.model.refresh_failed_cached").getString();
                 color = COLOR_CHECK_WARN;
             }
             default -> {
@@ -2398,7 +2398,7 @@ public class GuideScreen extends Screen {
     }
 
     /** 拿不到模型清单时，标题下那行说明。 */
-    private static final String MODEL_LIST_MISSING = "未能成功获取模型列表，请在下方手动填写模型";
+    private static final String MODEL_LIST_MISSING_KEY = "guide.model.list_missing";
 
     /**
      * 第 3 步现在为什么不能继续；能继续时返回 {@code null}。
@@ -2410,10 +2410,10 @@ public class GuideScreen extends Screen {
         String model = panel.effectiveModel();
         if (model == null || model.isBlank()) {
             if (panel.isBasicMode()) {
-                return "请选择「快速」或「专家」，或打开右上角的「高级模式」自选模型";
+                return Lang.text("guide.block.no_model").getString();
             }
-            if (panel.isCustomReady()) return "正在读取自定义模型名，请稍候……";
-            return "请先选择一个模型，或在「自定义」里填入模型标识";
+            if (panel.isCustomReady()) return Lang.text("guide.block.custom_model_loading").getString();
+            return Lang.text("guide.block.choose_model").getString();
         }
         return null;
     }
@@ -2675,8 +2675,8 @@ public class GuideScreen extends Screen {
         int rowsTop = pickerRowsTop();
         fill(graphics, left + 1, top + 1, right - 1, rowsTop, 0xFF2A2A2A);
         int headerTextY = top + 1 + (PICKER_HEADER_HEIGHT - this.font.lineHeight) / 2;
-        text(graphics, "提供商", pickerNameX(), headerTextY, 0xFFFFFFFF);
-        text(graphics, "介绍", pickerDescX(), headerTextY, 0xFFFFFFFF);
+        text(graphics, Lang.text("guide.table.header_provider").getString(), pickerNameX(), headerTextY, 0xFFFFFFFF);
+        text(graphics, Lang.text("guide.table.header_desc").getString(), pickerDescX(), headerTextY, 0xFFFFFFFF);
         // 表头与各块之间的分隔线
         fill(graphics, left + 1, rowsTop - 1, right - 1, rowsTop, COLOR_LIST_BORDER);
 
@@ -2811,7 +2811,7 @@ public class GuideScreen extends Screen {
 
         if (ollamaLinkHovered(mouseX, mouseY)) {
             graphics.renderTooltip(this.font,
-                    Component.literal("配置进入本地 AI（Ollama），点击后进去本地 AI 配置"),
+                    Lang.text("guide.ollama.tooltip"),
                     mouseX, mouseY);
         }
     }
@@ -3360,7 +3360,7 @@ public class GuideScreen extends Screen {
             int tickTop = y - (TICK_HEIGHT - BAR_HEIGHT) / 2;
             graphics.fill(fx - TICK_WIDTH, tickTop, fx, tickTop + TICK_HEIGHT, fColor);
             // 标签右对齐到进度条末端，避免文字超出屏幕
-            String label = "完成";
+            String label = finishLabel();
             int labelWidth = Math.round(this.font.width(label) * TICK_LABEL_SCALE);
             drawScaledSolid(graphics, label, fx - labelWidth, labelRowY(), TICK_LABEL_SCALE, fColor);
         }
@@ -3715,7 +3715,7 @@ public class GuideScreen extends Screen {
 
         // 「完成」标记独占最右端一小段：它的标签是右对齐的，
         // 用「标签宽度」作为判定区，避免和最后一个步骤的区段重叠。
-        int finishLeft = finishTickX() - Math.round(this.font.width("完成") * TICK_LABEL_SCALE);
+        int finishLeft = finishTickX() - Math.round(this.font.width(finishLabel()) * TICK_LABEL_SCALE);
         if (mouseX >= finishLeft) return HIT_FINISH;
 
         // 每个细条负责从自己到「下一个细条之前」这一段
@@ -3735,10 +3735,10 @@ public class GuideScreen extends Screen {
      * 会落到最后的兜底分支继续显示「第 x 步」。
      */
     private static String tickLabel(int index) {
-        if (index + 1 == STEP_PROVIDER) return "选择提供商";
-        if (index + 1 == STEP_API_KEY) return "填入 API Key";
-        if (index + 1 == STEP_MODEL) return "选择模型";
-        return "第" + (index + 1) + "步";
+        if (index + 1 == STEP_PROVIDER) return Lang.text("guide.step.provider").getString();
+        if (index + 1 == STEP_API_KEY) return Lang.text("guide.step.api_key").getString();
+        if (index + 1 == STEP_MODEL) return Lang.text("guide.step.model").getString();
+        return Lang.textOrArgs("guide.step.nth", index + 1);
     }
 
     /**
@@ -3751,8 +3751,8 @@ public class GuideScreen extends Screen {
             case START -> "";
             // 测试版提醒页有自己的绘制（renderBetaNoticeText），走不到这里
             case BETA_NOTICE -> "";
-            case STEP -> "这是引导教程第 " + step + " 步";
-            case FINISH -> "配置已结束";
+            case STEP -> Lang.textOrArgs("guide.body.step", step);
+            case FINISH -> Lang.text("guide.body.finish").getString();
         };
     }
 
@@ -3777,10 +3777,11 @@ public class GuideScreen extends Screen {
     private static String welcomeLine() {
         ModList mods = ModList.get();
         if (ModpackHelperBridge.isAvailable()) {
-            return "欢迎您安装 CB2495 的 Verity 整合包 " + modVersion(mods, ModpackHelperBridge.MODID);
+            return Lang.text("guide.welcome.pack",
+                    modVersion(mods, ModpackHelperBridge.MODID)).getString();
         }
-        return "欢迎您安装 Verity Plus " + modVersion(mods, com.cb2495.verityplus.VerityPlus.MODID)
-                + "（作者：CB2495）";
+        return Lang.text("guide.welcome.plus",
+                modVersion(mods, com.cb2495.verityplus.VerityPlus.MODID)).getString();
     }
 
     /** 取某个模组的版本号；取不到时给一个不会误导人的占位。 */
@@ -3807,13 +3808,11 @@ public class GuideScreen extends Screen {
     private List<BodyLine> startBodyLines() {
         List<BodyLine> lines = new ArrayList<>();
         lines.add(new BodyLine(welcomeLine(), COLOR_HEADING));
-        lines.add(new BodyLine("跟随此引导快捷配置 Verity 的 AI 大脑", COLOR_BODY));
+        lines.add(new BodyLine(Lang.text("guide.start.tagline").getString(), COLOR_BODY));
         if (canImportLegacy()) {
-            lines.add(new BodyLine("若你有旧版整合包的存档，可以点击下方「导入旧存档」按钮导入旧版存档",
-                    COLOR_HINT));
+            lines.add(new BodyLine(Lang.text("guide.start.import_hint").getString(), COLOR_HINT));
         }
-        lines.add(new BodyLine("如果你足够熟悉 Verity 的配置流程，并愿意手动配置，"
-                + "可点击「跳过」按钮进入游戏手动配置", COLOR_HINT));
+        lines.add(new BodyLine(Lang.text("guide.start.skip_hint").getString(), COLOR_HINT));
         return lines;
     }
 
@@ -3867,11 +3866,11 @@ public class GuideScreen extends Screen {
     /** 测试版提醒页的正文：顶部一行提示，中间四行说明。 */
     private List<BodyLine> betaNoticeLines() {
         List<BodyLine> lines = new ArrayList<>();
-        lines.add(new BodyLine("确认你需要体验最新测试版", COLOR_HEADING));
-        lines.add(new BodyLine("该整合包版本仍在测试中", COLOR_BODY));
-        lines.add(new BodyLine("可能包含未知的bug并且部分行为和视频教程实际不符", COLOR_BODY));
-        lines.add(new BodyLine("如果你想要体验最新版请选择此版本", COLOR_BODY));
-        lines.add(new BodyLine("否则请安装群文件内的6.99.9版本", COLOR_HINT));
+        lines.add(new BodyLine(Lang.text("guide.beta.title").getString(), COLOR_HEADING));
+        lines.add(new BodyLine(Lang.text("guide.beta.line1").getString(), COLOR_BODY));
+        lines.add(new BodyLine(Lang.text("guide.beta.line2").getString(), COLOR_BODY));
+        lines.add(new BodyLine(Lang.text("guide.beta.line3").getString(), COLOR_BODY));
+        lines.add(new BodyLine(Lang.text("guide.beta.line4").getString(), COLOR_HINT));
         return lines;
     }
 
@@ -3935,24 +3934,24 @@ public class GuideScreen extends Screen {
     private List<FinishLine> finishBodyLines() {
         List<FinishLine> lines = new ArrayList<>();
         lines.add(new FinishLine(List.of(
-                new FinishSegment("您已完成配置，现在可以与 Verity 游玩了！", COLOR_HEADING, false)),
+                new FinishSegment(Lang.text("guide.finish.done").getString(), COLOR_HEADING, false)),
                 -1, null));
         lines.add(new FinishLine(List.of(
-                new FinishSegment("点击下方“进入Verity JE配置页面”可以调整更多选项", COLOR_BODY, false)),
+                new FinishSegment(Lang.text("guide.finish.tip").getString(), COLOR_BODY, false)),
                 -1, null));
         // 赞助那一行受 VerityPlus 配置界面的「显示赞助入口」控制；
         // 关掉时整行不出现，可点区域也随之为空（点击判定读的就是这个数组）
         if (ModConfig.isShowSponsor()) {
             lines.add(new FinishLine(List.of(
-                    new FinishSegment("如果你觉得这个引导很不错，可以", COLOR_HINT, false),
+                    new FinishSegment(Lang.text("guide.finish.sponsor_lead").getString(), COLOR_HINT, false),
                     new FinishSegment(Lang.text("guide.link.click_here").getString(), COLOR_RETRY_LINK, true),
-                    new FinishSegment("赞助作者CB2495", COLOR_HINT, false)),
+                    new FinishSegment(Lang.text("guide.finish.sponsor_tail").getString(), COLOR_HINT, false)),
                     1, sponsorLink));
         }
         lines.add(new FinishLine(List.of(
-                new FinishSegment("当然，也欢迎你来到", COLOR_HINT, false),
-                new FinishSegment("[我的Github仓库]", COLOR_RETRY_LINK, true),
-                new FinishSegment("点个Star！（免费！）", COLOR_HINT, false)),
+                new FinishSegment(Lang.text("guide.finish.repo_lead").getString(), COLOR_HINT, false),
+                new FinishSegment(Lang.text("guide.finish.repo_link").getString(), COLOR_RETRY_LINK, true),
+                new FinishSegment(Lang.text("guide.finish.repo_tail").getString(), COLOR_HINT, false)),
                 1, repoLink));
         return lines;
     }
@@ -4009,14 +4008,19 @@ public class GuideScreen extends Screen {
         }
     }
 
+    /** 进度条最右端那个终点标签（「完成」），也是各处量宽度用的同一份文字。 */
+    private static String finishLabel() {
+        return Lang.text("guide.progress.finish").getString();
+    }
+
     /** 右下角的页序指示；欢迎页、测试版提醒页与结束页没有「第几步」的概念，按位置显示。 */
     private String progressText() {
         return switch (position) {
-            case START -> "开始";
+            case START -> Lang.text("guide.progress.start").getString();
             // 还没进入正式步骤，页码上仍算「开始」
-            case BETA_NOTICE -> "开始";
+            case BETA_NOTICE -> Lang.text("guide.progress.start").getString();
             case STEP -> step + " / " + GameState.STEPS;
-            case FINISH -> "完成";
+            case FINISH -> finishLabel();
         };
     }
 
@@ -4056,7 +4060,7 @@ public class GuideScreen extends Screen {
         // 鼠标悬在可跳转的金色标记上时，在下划线做提示
         int hovered = hitTestStep(mouseX, mouseY);
         if (hovered == HIT_FINISH && isFinishClickable()) {
-            drawHoverUnderline(graphics, finishTickX() - Math.round(this.font.width("完成") * TICK_LABEL_SCALE),
+            drawHoverUnderline(graphics, finishTickX() - Math.round(this.font.width(finishLabel()) * TICK_LABEL_SCALE),
                     finishTickX());
         } else if (hovered >= 0 && isStepClickable(hovered)) {
             int left = barLeft();
@@ -4065,7 +4069,7 @@ public class GuideScreen extends Screen {
             int x0 = left + Math.round((float) (hovered * SUB_STEPS) / totalSubSteps * fullWidth);
             // 段尾：下一个细条位置；最后一段到「完成」标记之前
             int x1 = hovered + 1 >= GameState.STEPS
-                    ? finishTickX() - Math.round(this.font.width("完成") * TICK_LABEL_SCALE)
+                    ? finishTickX() - Math.round(this.font.width(finishLabel()) * TICK_LABEL_SCALE)
                     : left + Math.round((float) ((hovered + 1) * SUB_STEPS) / totalSubSteps * fullWidth);
             drawHoverUnderline(graphics, x0, x1);
         }
@@ -4570,7 +4574,7 @@ public class GuideScreen extends Screen {
             int color = on ? GuideScreen.COLOR_CHECK_OK : GuideScreen.COLOR_NEUTRAL;
             int a = (color >>> 24) & 0xFF;
             int na = Math.round(a * Math.max(0.0f, retained));
-            graphics.drawString(font, "高级模式",
+            graphics.drawString(font, Lang.text("guide.model.advanced").getString(),
                     x + BOX + LABEL_GAP, y + (BOX - font.lineHeight) / 2 + 1,
                     (na << 24) | (color & 0x00FFFFFF), false);
         }

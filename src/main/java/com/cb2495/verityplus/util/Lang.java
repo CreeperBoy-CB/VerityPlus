@@ -1,5 +1,6 @@
 package com.cb2495.verityplus.util;
 
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -64,6 +65,44 @@ public final class Lang {
     }
 
     /**
+     * 取一段带参数的纯文本；<b>缺译文时把参数拼在键名后面</b>。
+     *
+     * <h3>解决什么问题</h3>
+     * {@link Component#translatable} 找不到译文时返回<b>键名本身</b>，
+     * 而 {@code %s} 是写在译文里的，于是参数整个丢失。
+     * 界面上就只剩 {@code verityplus.model.will_use}，
+     * 看不到「将使用哪个模型」「价格是多少」——数据明明在，却被翻译层吃掉了。
+     *
+     * <h3>现在的行为</h3>
+     * <ul>
+     *   <li>有译文：正常做参数替换；</li>
+     *   <li>没译文：返回 {@code "verityplus.model.will_use: qwen3"}，
+     *       既看得出缺哪条译文，又不丢数据。</li>
+     * </ul>
+     * <p>这正是排查漏翻时需要的效果：键名一眼可辨，同时能确认传进来的值对不对。
+     *
+     * @param key  不含前缀的键
+     * @param args 替换参数
+     * @return 译文，或「键名 + 参数」
+     */
+    public static String textOrArgs(String key, Object... args) {
+        String full = PREFIX + key;
+        try {
+            if (I18n.exists(full)) {
+                return Component.translatable(full, args).getString();
+            }
+        } catch (RuntimeException | LinkageError e) {
+            // 语言表未就绪：往下走，退回带参数的键名
+        }
+        // 没有译文：键名 + 参数，让数据仍然可见
+        StringBuilder sb = new StringBuilder(full);
+        for (Object arg : args) {
+            sb.append(": ").append(arg);
+        }
+        return sb.toString();
+    }
+
+    /**
      * 同 {@link #text(String)}，但返回 {@link MutableComponent}，可以直接链式
      * {@code .withStyle(...)}。
      * <p>为什么需要这个：{@code Component} 是只读接口，上面<b>没有</b>
@@ -75,6 +114,33 @@ public final class Lang {
      */
     public static MutableComponent mutable(String key) {
         return Component.translatable(PREFIX + key);
+    }
+
+    /**
+     * 枚举常量的显示名：{@code verityplus.<group>.<常量名>}。
+     *
+     * <h3>查不到时退回常量名，而不是显示键名</h3>
+     * 枚举值经常被用在表格、下拉框里，显示 {@code verityplus.column.MODEL}
+     * 比显示 {@code MODEL} 难看得多。所以先查有没有这条译文，
+     * 没有就用常量名本身。
+     *
+     * <h3>为什么要 try-catch</h3>
+     * {@code I18n.exists} 在语言表尚未初始化时可能抛空指针。
+     * 这类调用点有些会落在<b>类加载</b>路径上，一旦抛异常就是
+     * {@code ExceptionInInitializerError}，整个类永久不可用——
+     * 2026-12-12 因此让配置引导打不开过一次。所以这里兜住所有异常。
+     *
+     * @param group 分组，如 {@code "tier"} / {@code "column"}
+     * @param name  枚举常量名
+     * @return 当前语言下的显示名；没有译文或语言表未就绪时返回常量名
+     */
+    public static String enumText(String group, String name) {
+        try {
+            String full = PREFIX + group + "." + name;
+            return I18n.exists(full) ? I18n.get(full) : name;
+        } catch (RuntimeException | LinkageError e) {
+            return name;
+        }
     }
 
     /**
