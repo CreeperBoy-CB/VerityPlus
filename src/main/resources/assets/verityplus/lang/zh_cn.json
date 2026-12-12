@@ -162,7 +162,7 @@
   "verityplus.plus.option.proxy_port.desc": "1-65535。",
 
   "verityplus.plus.option.prompt.label": "提示词优化",
-  "verityplus.plus.option.prompt.desc": "用本模组自带的中文优化提示词替换 Verity 的原版提示词。\n\n开着时：Verity 收到的指令由 verity.md 改写，但玩家名字、好感度、世界状态、长期记忆等实时数据仍然照常用它自己的。\n关着时：Verity 完全用它原版的提示词，本模组不插手。\n\n关掉之后「聊天栏显示中文、语音只念英文」会跟着失效——那依赖提示词里约定的双语格式。\n改完立刻生效，不用重开游戏。",
+  "verityplus.plus.option.prompt.desc": "用本模组自带的优化提示词替换 Verity 的原版提示词。\n\n开着时：Verity 收到的指令由 verity.md 改写，但玩家名字、好感度、世界状态、长期记忆等实时数据仍然照常用它自己的。\n关着时：Verity 完全用它原版的提示词，本模组不插手。\n\n关掉之后「聊天栏显示中文、语音只念英文」会跟着失效——那依赖提示词里约定的双语格式。\n改完立刻生效，不用重开游戏。",
   "verityplus.plus.option.memory.label": "精简双语聊天记忆",
   "verityplus.plus.option.memory.desc": "把 Verity 写进记忆的双语回复（中文 ||| English）压成只留英文段。\n\nVerity 每轮都会把整段聊天记忆重新发给模型，双语回复等于同一句话占两次长度。压缩后省下的就是每轮都在重发的那些字符，聊得越久越明显。\n表情与声音标签会保留，工具调用不受影响。\n\n只影响之后写入的记忆，已经存下的不会变回去。\n关掉之后新记忆保持双语原文。",
 
@@ -289,9 +289,9 @@
   "verityplus.model.price.free": "价格：免费",
   "verityplus.model.price.paid": "价格：%s %s",
   "verityplus.model.price.unit": "百万Token",
-  "verityplus.model.price.input": "百万Token输入：%s %s",
-  "verityplus.model.price.output": "百万Token输出：%s %s",
-  "verityplus.model.price.cache": "百万Token输出（缓存命中）：%s %s",
+  "verityplus.model.price.input": "输入：%s %s",
+  "verityplus.model.price.output": "输出：%s %s",
+  "verityplus.model.price.cache": "输出（缓存命中）：%s %s",
   "verityplus.model.price.offpeak": "非高峰时段：%s %s",
   "verityplus.model.cap.tools": "工具调用",
   "verityplus.model.cap.think": "深度思考",

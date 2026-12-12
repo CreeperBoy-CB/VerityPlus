@@ -1134,16 +1134,22 @@ public class GuideScreen extends Screen {
     }
 
     /**
-     * 界面语言是不是简体中文。
-     * <p>只用来决定那个「非简中时向后排」的顺序，不参与任何配置写入。
+     * 界面语言是不是中文（简体或繁体都算）。
+     *
+     * <h3>为什么繁体也算</h3>
+     * 这个判断只用来决定「国内用不了的那几家排后面」这个顺序。
+     * 繁体玩家的处境与简体玩家完全一样——他们也在找能直接用的提供商，
+     * 按英文环境给原始顺序反而更差。
+     * <p>用前缀判断，不参与任何配置写入。
      */
-    private static boolean isSimplifiedChinese() {
-        return "zh_cn".equalsIgnoreCase(Minecraft.getInstance().getLanguageManager().getSelected());
+    private static boolean isChineseUi() {
+        String code = Minecraft.getInstance().getLanguageManager().getSelected();
+        return code != null && code.startsWith("zh");
     }
 
     /** 当前语言下列表里要显示的全部项目。 */
     private static List<Providers.PickerOption> pickerItems() {
-        return Providers.pickerOptions(isSimplifiedChinese());
+        return Providers.pickerOptions(isChineseUi());
     }
 
     /** 第 1 步的问题行 Y。 */

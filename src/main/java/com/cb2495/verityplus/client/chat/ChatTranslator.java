@@ -74,9 +74,21 @@ public final class ChatTranslator {
     }
 
     /** 只看游戏语言，不看系统语言。 */
+    /**
+     * 界面语言是不是中文（简体或繁体都算）。
+     *
+     * <h3>为什么不是只认 {@code zh_cn}</h3>
+     * 这里要回答的是「玩家要不要看中文」，不是「是不是简体中文」。
+     * 2026-12-12 加入 {@code zh_tw} / {@code zh_hk} 之后，若仍只认 {@code zh_cn}，
+     * 繁体玩家会掉进「译文停用」分支，聊天栏回到 Verity 英文原文——
+     * 可他们明明看中文。
+     * <p>用前缀判断：{@code zh_cn}、{@code zh_tw}、{@code zh_hk} 都算，
+     * 以后再加中文变体也不必改这里。
+     */
     private static boolean isChinese() {
         try {
-            return "zh_cn".equals(Minecraft.getInstance().getLanguageManager().getSelected());
+            String code = Minecraft.getInstance().getLanguageManager().getSelected();
+            return code != null && code.startsWith("zh");
         } catch (RuntimeException e) {
             return false;
         }

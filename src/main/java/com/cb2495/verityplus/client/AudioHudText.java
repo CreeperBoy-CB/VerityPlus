@@ -92,13 +92,15 @@ public final class AudioHudText {
     }
 
     /**
-     * 界面语言是不是简体中文。
+     * 界面语言是不是中文（简体或繁体都算）。
      * <p>与 {@code ChatTranslator} 同一套判断，不跟着系统语言走。
+     * <p>用前缀判断而不是只认 {@code zh_cn}：繁体玩家也在看中文，
+     * 不该让录音提示退回英文。见 {@code ChatTranslator#isChinese} 的说明。
      */
     private static boolean isChinese() {
         try {
-            return "zh_cn".equalsIgnoreCase(
-                    Minecraft.getInstance().getLanguageManager().getSelected());
+            String code = Minecraft.getInstance().getLanguageManager().getSelected();
+            return code != null && code.startsWith("zh");
         } catch (RuntimeException e) {
             return false;
         }

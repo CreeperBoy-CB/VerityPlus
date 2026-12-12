@@ -367,7 +367,7 @@ public final class Providers {
     /**
      * 按界面语言排好的列表项。
      *
-     * <p><b>简体中文</b>：按「国内能不能用」分成三档——
+     * <p><b>中文界面（简体或繁体）</b>：按「国内能不能用」分成三档——
      * <ol>
      *   <li>国内可直接用：DeepSeek、智谱；</li>
      *   <li>国内用不了：GROQ、ChatGPT、Gemini、OpenRouter、Mistral；</li>
@@ -390,12 +390,12 @@ public final class Providers {
      * <p><b>其它语言</b>：保持 {@link #pickerTemplate()} 的原始顺序
      * （GROQ 在第 2 位），不做任何调整。
      *
-     * @param simplifiedChinese 界面语言是否是简体中文
+     * @param chineseUi 界面语言是否是中文（简体或繁体都算）
      */
-    public static List<PickerOption> pickerOptions(boolean simplifiedChinese) {
+    public static List<PickerOption> pickerOptions(boolean chineseUi) {
         List<PickerOption> all = pickerTemplate();
         // 非简中就是模板原样。复制一份再返回，避免调用方改动时污染后续查询
-        if (!simplifiedChinese) return new ArrayList<>(all);
+        if (!chineseUi) return new ArrayList<>(all);
 
         PickerOption placeholder = all.get(0);
         // 组 1：国内可直接用 —— 实测百毫秒级，注册与调用都走得通
