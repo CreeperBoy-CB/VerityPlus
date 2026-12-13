@@ -293,7 +293,7 @@
   "verityplus.model.price.cache": "Output (cached): %s %s",
   "verityplus.model.price.offpeak": "Off-peak: %s %s",
   "verityplus.model.cap.tools": "Tool Calling",
-  "verityplus.model.cap.think": "Deep Thinking",
+  "verityplus.model.cap.think": "Thinking",
   "verityplus.model.cap.supported": "Supported",
   "verityplus.model.cap.unsupported": "Not Supported",
   "verityplus.model.cap.unknown": "Unknown (not provided by API or info table)",
@@ -320,6 +320,14 @@
 
   "verityplus.restart.title": "Restart Game to Apply Configuration",
   "verityplus.restart.message": "Configuration saved. Restart game now?",
+
+  "verityplus.milestone.small": "You have started the game at least %1$s times! If you find Verity Plus useful and would like to support the author CB2495, you can %2$s scan the WeChat reward code, or visit %3$s and give the author a free Star!",
+  "verityplus.milestone.100": "You have started this game around %1$s times and never turned this message off! Verity really must be fun. If the Verity Plus mod has been useful to you, %2$s scan the WeChat code to support the author, or visit %3$s and give the author a free Star!",
+  "verityplus.milestone.500": "What?! You have started the game with Verity Plus and Verity JE installed %1$s times?! The author thinks that is impossible, but if you have not given a Star yet, you can visit %3$s to give the author a free Star, or %2$s scan the WeChat code to support the author!",
+  "verityplus.milestone.sponsor_link": "[click here]",
+  "verityplus.milestone.sponsor_hover": "Click to fill /vc sponsor into the chat box, then press Enter to view the WeChat reward code",
+  "verityplus.milestone.repo_link": "[the author's GitHub repo]",
+  "verityplus.milestone.repo_hover": "Click to open the author's GitHub repo (asks for confirmation first)",
 
   "verityplus.guide.question.provider": "First, select the provider for Verity's AI brain",
   "verityplus.guide.question.api_key": "Enter your API Key here",

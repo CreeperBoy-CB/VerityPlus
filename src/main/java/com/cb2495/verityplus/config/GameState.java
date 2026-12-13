@@ -70,8 +70,18 @@ public final class GameState {
 
     private static final String KEY_STATE = "state";
     private static final String KEY_LAUNCHES = "launches";
+    /** 已经播报过的里程碑（逗号分隔）；缺失表示还没有里程碑功能。 */
+    private static final String KEY_MILESTONES = "milestones";
     /** 正式步骤的步数（不含欢迎页与结束页）。 */
     public static final int STEPS = 3;
+
+    /**
+     * 有效启动次数达到这些值时，在聊天栏说一句。
+     * <p><b>只能追加，不能改小已存在的值</b>：玩家已经跨过去的里程碑
+     * 会记进状态文件，改小不会让旧玩家重新收到一遍；
+     * 真要重播，只能让玩家自己删掉状态文件里那一行。
+     */
+    public static final int[] MILESTONES = {5, 10, 20, 100, 500};
 
     /** 状态串：欢迎页 / 首次启动。 */
     private static final String NAME_FIRST_LAUNCH = "first_launch";
@@ -106,6 +116,12 @@ public final class GameState {
     private static volatile int step = 1;
     /** 有效启动次数（见类注释的口径）。 */
     private static volatile int launches = 0;
+    /**
+     * 已经播报过的里程碑次数。
+     * <p>存下来而不是每次按「当前次数 >= 5」重新判断：那样玩家每次启动都会
+     * 被同一句「你已经启动 5 次了」糊一脸。这里记的是<b>说过哪些</b>。
+     */
+    private static volatile java.util.Set<Integer> milepostsSeen = new java.util.HashSet<>();
     /** 本次进程已经发放过有效启动：同一进程只加一次。 */
     private static boolean grantedThisSession = false;
 
@@ -161,15 +177,46 @@ public final class GameState {
      * <p>写盘与 {@link #loadOrCreate()} 用的是同一条 {@code VerityPlus-IO} 线程，
      * 顺序有保证；先改内存再排队写。
      *
-     * @return 本次是否真的加了一
+     * @return 加一之后的次数；本次已经加过则返回 {@code 0}
      */
-    public static boolean grantLaunch() {
-        if (grantedThisSession) return false;
+    public static int grantLaunch() {
+        if (grantedThisSession) return 0;
         grantedThisSession = true;
         launches = launches + 1;
         Log.info("[Playtime] VALID_LAUNCH_GRANTED | LAUNCHES=" + launches);
         writeAsync();
-        return true;
+        return launches;
+    }
+
+    /** 有效启动次数（只读）。 */
+    public static int launches() {
+        return launches;
+    }
+
+    /**
+     * 本次启动后<b>新跨过</b>的里程碑次数，按从小到大排列。
+     * <p>不推进状态：真正写盘由 {@link #markMilestonesSeen(java.util.Collection)} 负责，
+     * 两者分开是为了「消息发出去了再记账」——发不出去（比如当时不在存档里、
+     * 聊天栏不可用）时就不该记账，下次还有机会补上。
+     *
+     * @return 还没播报过、且当前次数已达标的里程碑；没有就是空表
+     */
+    public static java.util.List<Integer> pendingMilestones() {
+        java.util.List<Integer> pending = new java.util.ArrayList<>();
+        for (int mark : MILESTONES) {
+            if (launches >= mark && !milepostsSeen.contains(mark)) {
+                pending.add(mark);
+            }
+        }
+        return pending;
+    }
+
+    /** 记下这些里程碑已经播报过，并写盘。 */
+    public static void markMilestonesSeen(java.util.Collection<Integer> marks) {
+        if (marks.isEmpty()) return;
+        if (milepostsSeen.addAll(marks)) {
+            writeAsync();
+        }
     }
 
     /** 是否应该显示引导界面：还没完成（首次启动 / 停在欢迎页 / 做到一半）。 */
@@ -237,8 +284,8 @@ public final class GameState {
     private static void resetInMemory() {
         state = State.FIRST_LAUNCH;
         step = 1;
-        // 不重置 launches 与 grantedThisSession：前者是累计值，后者是
-        // 「本次进程发过没有」，都与状态文件无关
+        // 不重置 launches / milepostsSeen / grantedThisSession：前两个是累计信息，
+        // 后者是「本次进程发过没有」，都与引导状态无关
     }
 
     /**
@@ -250,6 +297,7 @@ public final class GameState {
         State parsedState = null;
         int parsedStep = 1;
         int parsedLaunches = 0;
+        java.util.Set<Integer> parsedSeen = null;
 
         for (String line : lines) {
             String trimmed = line.trim();
@@ -278,6 +326,16 @@ public final class GameState {
                     // 计数坏了不该影响流程，归零重算
                     parsedLaunches = 0;
                 }
+            } else if (KEY_MILESTONES.equals(key)) {
+                // 格式是逗号分隔的次数；认不出来的项跳过，不让一个坏值挡住整行
+                parsedSeen = new java.util.HashSet<>();
+                for (String part : value.split(",")) {
+                    try {
+                        parsedSeen.add(Integer.parseInt(part.trim()));
+                    } catch (NumberFormatException ignored) {
+                        // 坏项忽略
+                    }
+                }
             }
             // 旧版本留下的 legacy_launches 一行不认识就直接忽略：
             // 那个数只在界面上用来提醒「偏大」，界面删了也就不需要它了，
@@ -295,6 +353,20 @@ public final class GameState {
         // 旧口径的数字原样保留：文件里分不出「真玩过的」和「启动一下就关的」，
         // 换算成什么都不比原样更准
         launches = Math.max(0, parsedLaunches);
+
+        if (parsedSeen == null) {
+            // 老文件没有这一行：把「已经达到的」全部记成说过，避免升级后连播一串。
+            // 玩家早就过了 5/10 次，弹「你已经启动 5 次了」只会显得系统不认识他。
+            milepostsSeen = new java.util.HashSet<>();
+            for (int mark : MILESTONES) {
+                if (launches >= mark) milepostsSeen.add(mark);
+            }
+            Log.info("[Playtime] MILESTONES_BACKFILLED | SEEN=" + milepostsSeen);
+            // 补写一次，让这一行落进文件，下次就不用再推
+            writeAsync();
+        } else {
+            milepostsSeen = parsedSeen;
+        }
     }
 
     /** {@code guide_step_3} 里的 {@code 3}；解析失败按第 1 步。 */
@@ -333,10 +405,22 @@ public final class GameState {
         // 直接读静态字段会写出一个混合了新旧值的文件
         String stateText = stateValue();
         int launchesText = launches;
-        ConfigIO.run(() -> writeToDisk(stateText, launchesText));
+        String milestonesText = milestonesValue();
+        ConfigIO.run(() -> writeToDisk(stateText, launchesText, milestonesText));
     }
 
-    private static void writeToDisk(String stateText, int launchesText) {
+    /** 已经播报过的里程碑，按从小到大拼成逗号分隔的一行。 */
+    private static String milestonesValue() {
+        StringBuilder sb = new StringBuilder();
+        for (int mark : MILESTONES) {
+            if (!milepostsSeen.contains(mark)) continue;
+            if (sb.length() > 0) sb.append(',');
+            sb.append(mark);
+        }
+        return sb.toString();
+    }
+
+    private static void writeToDisk(String stateText, int launchesText, String milestonesText) {
         Path file = stateFile();
         try {
             Files.createDirectories(file.getParent());
@@ -352,8 +436,10 @@ public final class GameState {
                 "#   normal             结束页 / 已完成，不再弹出",
                 "# launches 是「有效启动」：在存档里游玩满 1 分钟才算一次，",
                 "# 主菜单、开场动画、暂停游戏的时间都不计入。可以直接手改。",
+                "# milestones 是已经播报过的启动里程碑，删掉对应数字即可让它再播一次。",
                 KEY_STATE + "=" + stateText,
-                KEY_LAUNCHES + "=" + launchesText);
+                KEY_LAUNCHES + "=" + launchesText,
+                KEY_MILESTONES + "=" + milestonesText);
         ConfigFileUtils.writeLines(file, lines);
     }
 

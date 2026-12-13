@@ -321,6 +321,14 @@
   "verityplus.restart.title": "重啟遊戲以套用設定",
   "verityplus.restart.message": "設定已儲存，是否重啟遊戲？",
 
+  "verityplus.milestone.small": "你已經啟動了至少 %1$s 次遊戲了！如果你認為 Verity Plus 很有用並想支持作者 CB2495，可以 %2$s 使用微信掃描贊賞碼，或者進入 %3$s 免費給作者點個 Star！",
+  "verityplus.milestone.100": "你居然已經啟動這個遊戲差不多 %1$s 次了並沒有關閉提示！看來 Verity 真的很好玩。如果你覺得 Verity Plus 模組對你來說很有用，%2$s 微信掃碼贊助，或者進入 %3$s 免費給作者點個 Star！",
+  "verityplus.milestone.500": "什麼？！你裝著 Verity Plus 和 Verity JE 整整啟動了 %1$s 次？！雖然作者覺得這不可能，但如果你還沒給作者點過 Star 的話，可以進入 %3$s 免費給作者點個 Star，或者 %2$s 微信掃碼贊助作者！",
+  "verityplus.milestone.sponsor_link": "[點擊此處]",
+  "verityplus.milestone.sponsor_hover": "點擊把 /vc sponsor 填入聊天框，按 Enter 查看微信贊賞碼",
+  "verityplus.milestone.repo_link": "[作者的Github倉庫]",
+  "verityplus.milestone.repo_hover": "點擊進入作者的 GitHub 倉庫（會先彈確認）",
+
   "verityplus.guide.question.provider": "首先，請選擇 Verity AI 大腦的提供商",
   "verityplus.guide.question.api_key": "請在此處填入你的 API Key",
   "verityplus.guide.question.model": "請為 Verity 的 AI 大腦選擇模型",

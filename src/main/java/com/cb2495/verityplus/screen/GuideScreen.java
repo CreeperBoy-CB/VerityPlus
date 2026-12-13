@@ -1887,14 +1887,25 @@ public class GuideScreen extends Screen {
         };
     }
 
-    /** 打开一个网址；没有地址时什么都不做。 */
-    private static void openUrl(String url) {
+    /**
+     * 打开一个网址；先弹原版的链接确认页，玩家点「打开」才真的交给浏览器。
+     *
+     * <h3>为什么不再直接 {@code openUri}</h3>
+     * 引导里这几个链接（充值页、注册页、作者仓库）都是<b>玩家点了一下就弹浏览器</b>的，
+     * 而这一页面上同时有输入框和一堆按钮——误触的代价是把浏览器拉到前台、
+     * 游戏被切到后台。聊天栏里的链接早就走原版 {@code OPEN_URL} 了，
+     * 那条分支自带确认框；自绘界面里没有可点文本机制，所以这里直接调原版同一个确认页，
+     * 两边的行为就一致了。
+     *
+     * <p>用 {@code ConfirmLinkScreen.confirmLinkNow} 还有一个好处：确认页上的
+     * 「复制链接」按钮、{@code chat.link.warning} 提示都是原版自带的，
+     * 而且取消之后会<b>回到当前这个引导页</b>，不会把玩家扔出去。
+     *
+     * @param url 目标地址；为 {@code null} 或空白时什么都不做
+     */
+    private void openUrl(String url) {
         if (url == null || url.isBlank()) return;
-        try {
-            net.minecraft.Util.getPlatform().openUri(url);
-        } catch (RuntimeException e) {
-            Log.warn("[Guide] OPEN_URL_FAILED | URL=" + url + " | ERROR=" + e);
-        }
+        net.minecraft.client.gui.screens.ConfirmLinkScreen.confirmLinkNow(url, this, false);
     }
 
     /** 第 2 步点「[点击此处]」时该去哪里。 */

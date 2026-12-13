@@ -117,6 +117,27 @@ public final class Lang {
     }
 
     /**
+     * 当前语言里有没有这条译文。
+     *
+     * <p>用来在「必须带参数」的场合先探一下：{@link Component#translatable} 找不到译文时
+     * 只回键名，写在译文里的 {@code %s} 根本不会展开，参数就跟着丢了。
+     * 调用方可以据此换成一条不依赖译文的退路（见 {@code LaunchMilestone}）。
+     *
+     * <p>和 {@link #enumText} 一样兜住异常：{@code I18n.exists} 在语言表尚未就绪时
+     * 可能抛空指针，而这类调用点有些正好落在类加载路径上。
+     *
+     * @param key 不含前缀的键
+     * @return 有译文返回 {@code true}；语言表未就绪或键不存在返回 {@code false}
+     */
+    public static boolean missing(String key) {
+        try {
+            return !I18n.exists(PREFIX + key);
+        } catch (RuntimeException | LinkageError e) {
+            return true;
+        }
+    }
+
+    /**
      * 枚举常量的显示名：{@code verityplus.<group>.<常量名>}。
      *
      * <h3>查不到时退回常量名，而不是显示键名</h3>

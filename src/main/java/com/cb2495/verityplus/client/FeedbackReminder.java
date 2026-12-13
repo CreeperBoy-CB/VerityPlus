@@ -24,6 +24,10 @@ import net.minecraft.network.chat.Component;
  * </pre>
  * 没装就只给 issue 那一行。群号不写死——它的正常获取途径就只在粉丝群里。
  *
+ * <p><b>那个链接不依赖 Modpack Helper</b>：用的是原版 {@code OPEN_URL}
+ * （见 {@link ChatLinks#openUrl}），所以只装 Verity + VerityPlus 的玩家也点得动。
+ * Modpack Helper 只决定<b>多不多第一行群号</b>。
+ *
  * <h3>为什么要防刷屏</h3>
  * 每一条报错都会走到这里，而连不上网、Key 过期这类问题会<b>连续报很多次</b>
  * （玩家每说一句报一次）。这里按 tick 记一个 30 秒的冷却，
@@ -102,6 +106,8 @@ public final class FeedbackReminder {
         LocalPlayer player = mc.player;
         if (player == null) return;
 
+        // 第一行只在装了 Modpack Helper 时发：群号是整合包玩家的交流渠道，
+        // 单装本模组的玩家没有那个群可去
         if (ModpackHelperBridge.isAvailable()) {
             Component first = Component.literal("[VerityPlus] ").withStyle(ChatFormatting.YELLOW)
                     .append(Component.literal("遇到问题？").withStyle(ChatFormatting.WHITE))
@@ -112,17 +118,27 @@ public final class FeedbackReminder {
 
             Component second = Component.literal("[VerityPlus] ").withStyle(ChatFormatting.YELLOW)
                     .append(Component.literal("也可以").withStyle(ChatFormatting.WHITE))
-                    .append(ModpackHelperBridge.openUrl("[点击此处]", ISSUES_URL, "点击进入 GitHub 提交 issue"))
+                    .append(issueLink())
                     .append(Component.literal("前往作者仓库提交 issue！").withStyle(ChatFormatting.WHITE));
             player.displayClientMessage(second, false);
         } else {
             Component line = Component.literal("[VerityPlus] ").withStyle(ChatFormatting.YELLOW)
                     .append(Component.literal("遇到问题？").withStyle(ChatFormatting.WHITE))
-                    .append(ModpackHelperBridge.openUrl("[点击此处]", ISSUES_URL, "点击进入 GitHub 提交 issue"))
+                    .append(issueLink())
                     .append(Component.literal("前往作者仓库提交 issue！").withStyle(ChatFormatting.WHITE));
             player.displayClientMessage(line, false);
         }
 
         Log.debug("已发送报错后的反馈入口");
+    }
+
+    /**
+     * 那个「[点击此处]」。
+     * <p>走原版 {@code OPEN_URL}：自带协议校验与确认框，并且尊重玩家的
+     * 「聊天栏链接」开关。早先反射调 Modpack Helper 的实现，没装那个模组时
+     * 会退化成一段不可点的文字——报错提示里最想让人点的东西反而不见了。
+     */
+    private static Component issueLink() {
+        return ChatLinks.openUrl("[点击此处]", ISSUES_URL, "点击进入 GitHub 提交 issue");
     }
 }

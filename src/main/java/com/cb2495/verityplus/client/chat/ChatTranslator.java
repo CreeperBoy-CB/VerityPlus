@@ -464,13 +464,13 @@ public final class ChatTranslator {
     private static void registerDialogue() {
         // ---- VerityItem ----
         // 原文是 "<Verity> Ayo chat why u let me explode"，<Verity> 前缀由 stripSpeaker 统一剥掉
-        put("Ayo chat why u let me explode", "<Verity> Bro为什么要让炸我");
+        put("Ayo chat why u let me explode", "<Verity> 你为什么要炸我");
         put("DON'T DO THAT.", "<Verity> 别这么做。");
         // 另一处用的是完整写法（VerityItem 第 166 行），和上面那条不是同一句，要单独登记
         put("DO NOT DO THAT.", "<Verity> 别那么做。");
 
         // ---- ModEvents ----
-        put("Ayo chat why u lettin me despawn like that", "Bro为什么要让我消失");
+        put("Ayo chat why u lettin me despawn like that", "你怎么能让我那样死掉");
         put("The darkness... it's gone. Thank you.", "黑暗...它消失了。谢谢你。");
         put("I'm alone... where did you go?", "我很孤独...你在哪？");
 

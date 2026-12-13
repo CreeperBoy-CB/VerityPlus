@@ -4,7 +4,7 @@ import com.cb2495.verityplus.VerityPlus;
 import com.cb2495.verityplus.util.Log;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.Util;
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -167,7 +167,7 @@ public final class TitleButtonTranslator {
         if (!translatorPresent) {
             Button translator = Button.builder(
                             Component.literal(ZH_TRANSLATOR).withStyle(ChatFormatting.BOLD),
-                            b -> Util.getPlatform().openUri(TRANSLATOR_URL))
+                            b -> openTranslatorLink(screen))
                     .bounds(fullX + halfWidth + GAP, author.getY(), halfWidth, author.getHeight())
                     .build();
             if (!addWidget(screen, translator)) {
@@ -190,6 +190,25 @@ public final class TitleButtonTranslator {
         }
 
         return changed;
+    }
+
+    /**
+     * 点「CB2495 译者」时打开译者的链接。
+     *
+     * <h3>为什么先弹确认页</h3>
+     * 这枚按钮就在主界面上，紧挨着「单人游戏」「多人游戏」——
+     * 误点的代价是浏览器被拉到前台、游戏切到后台。
+     * 聊天栏里的链接走原版 {@code OPEN_URL}，那条分支自带确认框；
+     * 这里是按钮回调，没有可点文本，所以直接调原版同一个确认页，
+     * 两边行为一致，也顺便拿到了原版自带的「复制链接」与撤销选项。
+     *
+     * <p>确认页的 {@code parent} 传进来的是<b>这个主界面</b>：
+     * 取消之后回到原处，而不是把玩家扔到别的地方。
+     *
+     * @param screen 当前主界面
+     */
+    private static void openTranslatorLink(Screen screen) {
+        ConfirmLinkScreen.confirmLinkNow(TRANSLATOR_URL, screen, false);
     }
 
     /**

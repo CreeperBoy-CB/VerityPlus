@@ -51,7 +51,8 @@ public class ClientCommands {
                             openConfigScreen();
                             return 1;
                         })
-                );
+                )
+                .then(sponsorNode());
 
         if (helper) {
             root.then(Commands.literal("help")
@@ -101,6 +102,22 @@ public class ClientCommands {
                 );
 
         dispatcher.register(root);
+    }
+
+    /**
+     * {@code /vc sponsor}：聊天栏里「[点击此处]」把这条命令填进输入框，
+     * 玩家按回车后执行到这里。
+     * <p>为什么不直接点一下就执行：1.20.1 的 {@code RUN_COMMAND} 点击事件
+     * 走的是 {@code sendUnsignedCommand}，那条路<b>不经过 Forge 的客户端指令处理</b>，
+     * 只把指令发给服务端，于是报「未知或不完整的命令」。
+     * 详见 {@link ChatLinks#suggestSponsorCommand}。
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> sponsorNode() {
+        return Commands.literal("sponsor")
+                .executes(ctx -> {
+                    ChatLinks.openSponsor();
+                    return 1;
+                });
     }
 
     /**

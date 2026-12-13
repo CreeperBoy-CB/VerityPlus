@@ -102,7 +102,11 @@ public final class PlaytimeTimer {
         // 这里不再重复判断，免得多一处状态要维护。
         // 没到点就别调：那一行日志会跟着每次写盘刷出来。
         if (total >= THRESHOLD_MILLIS) {
-            GameState.grantLaunch();
+            // 真正加到一之后才检查里程碑：
+            // 早先在 tick 里「扫到空就锁死」的写法漏掉了计时达标的这一刻
+            if (GameState.grantLaunch() > 0) {
+                LaunchMilestone.onLaunchesChanged();
+            }
         }
     }
 
