@@ -281,7 +281,6 @@
   "verityplus.guide.provider.groq_note": "已切換為 GROQ，但模型尚未設定",
   "verityplus.guide.provider.gemini_note": "已切換為 Gemini，但模型尚未設定",
 
-
   "verityplus.model.unknown_mark": "未知",
   "verityplus.model.search": "搜尋",
   "verityplus.model.will_use": "將使用模型：%s",

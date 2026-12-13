@@ -251,7 +251,7 @@ public class ClientCommands {
         // 指令列表也就不该把它列出来
         if (ModpackHelperBridge.isAvailable()) {
             say(mc, "/vc qanda", "打开常见问题解答");
-            say(mc, "/vc dshint", "开关 DeepSeek 峰谷时段提示");
+        say(mc, "/vc dshint", "开关 DeepSeek 峰谷时段提示");
             say(mc, "/vc dshint date", "按当前时间查询一次峰谷提示");
         }
         say(mc, "/vc verity mfix", "修复 Verity 的聊天记忆（移除空 AI 消息）");

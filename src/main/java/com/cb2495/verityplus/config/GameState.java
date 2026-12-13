@@ -39,9 +39,26 @@ import java.util.List;
  * 用 {@code key=value} 而不是 TOML：里面没有段落、没有嵌套，
  * 人工查看时一眼能读完，出错时手改也能救回来。
  *
- * <h3>启动次数的口径</h3>
- * 每启动一次加一，<b>写盘发生在启动之后</b>而不是之前：这样即使上一次
- * 写到一半就崩了，计数也只是保守少一个，不会跳号。
+ * <h3>「有效启动」的口径</h3>
+ * {@code launches} 记的是<b>有效启动</b>（valid launch）：在存档里实打实玩了
+ * 一段时间才算一次，挂在主菜单、看开场动画、在存档里按 Esc 暂停都不算。
+ * 计时与发放<b>完全在后台</b>，由 {@code client/PlaytimeTimer} 负责，
+ * 本类只负责「加一」和持久化。
+ *
+ * <p><b>这个数字没有任何界面在显示</b>，也不给玩家看：它只在状态文件里，
+ * 需要时用文本编辑器打开 {@code .cache/verity_plus/game_state} 或看日志。
+ * 早先做过「/vc playtime 指令」和「主界面左下角计时标签」两套展示，都删掉了——
+ * 玩家不需要在游戏里盯着它，它只用来统计「有多少次是真正玩过的」。
+ *
+ * <h3>为什么不在启动时加一</h3>
+ * 早先是「每启动一次 +1」，于是反复开关游戏就能把数字刷上去，
+ * 那个数字代表不了「真的玩过」。改成按游玩时长判定之后，
+ * 还能顺带救回一拨<b>启动了但因为别的原因没进存档</b>的会话。
+ *
+ * <h3>旧版本留下的数字</h3>
+ * 旧口径下的 {@code launches} 既含「真玩过的」也含「启动一下就关的」，
+ * 文件里<b>没有任何信息</b>能区分这两者，所以<b>原样保留，不做换算</b>，
+ * 之后照新口径继续累加。
  */
 public final class GameState {
 
@@ -53,7 +70,6 @@ public final class GameState {
 
     private static final String KEY_STATE = "state";
     private static final String KEY_LAUNCHES = "launches";
-
     /** 正式步骤的步数（不含欢迎页与结束页）。 */
     public static final int STEPS = 3;
 
@@ -88,11 +104,15 @@ public final class GameState {
     private static volatile State state = null;
     /** {@link State#GUIDE_PENDING} 时表示第几步；其它状态无意义。 */
     private static volatile int step = 1;
+    /** 有效启动次数（见类注释的口径）。 */
     private static volatile int launches = 0;
+    /** 本次进程已经发放过有效启动：同一进程只加一次。 */
+    private static boolean grantedThisSession = false;
 
     /**
-     * 启动时调用一次：文件不存在就创建（状态 = 首次启动），
-     * 存在就载入，然后把启动次数加一并写回。
+     * 启动时调用一次：文件不存在就创建（状态 = 首次启动），存在就载入。
+     * <p><b>这里不再给有效启动加一</b>——那由游玩时长决定，
+     * 见类注释的「为什么不在启动时加一」。
      * <p>必须在任何界面可能读状态之前调用，通常是 {@code FMLClientSetupEvent}
      * 的 {@code enqueueWork} 里、配置初始化旁边。
      */
@@ -114,9 +134,7 @@ public final class GameState {
             created = true;
         }
 
-        // 本次启动也算一次
-        launches = launches + 1;
-        Log.info("引导状态: " + describe() + "，启动次数: " + launches
+        Log.info("引导状态: " + describe() + "，有效启动: " + launches
                 + (created ? "（首次创建）" : ""));
 
         writeAsync();
@@ -133,9 +151,25 @@ public final class GameState {
         return clampStep(step);
     }
 
-    /** 本次会话是第几次启动（从 1 开始）。 */
-    public static int launches() {
-        return launches;
+    /**
+     * 发放一次有效启动：计数加一并立刻写盘。
+     *
+     * <p><b>同一进程只生效一次</b>：唯一的调用点是
+     * {@code PlaytimeTimer} 计时满一分钟那一刻，这个闸门用来兜底，
+     * 保证一场游戏最多只记一次。
+     *
+     * <p>写盘与 {@link #loadOrCreate()} 用的是同一条 {@code VerityPlus-IO} 线程，
+     * 顺序有保证；先改内存再排队写。
+     *
+     * @return 本次是否真的加了一
+     */
+    public static boolean grantLaunch() {
+        if (grantedThisSession) return false;
+        grantedThisSession = true;
+        launches = launches + 1;
+        Log.info("[Playtime] VALID_LAUNCH_GRANTED | LAUNCHES=" + launches);
+        writeAsync();
+        return true;
     }
 
     /** 是否应该显示引导界面：还没完成（首次启动 / 停在欢迎页 / 做到一半）。 */
@@ -195,11 +229,16 @@ public final class GameState {
         enterFinish();
     }
 
-    /** 把内存里的状态重置为首次启动（不写盘）。 */
+    /**
+     * 把内存里的状态重置为首次启动（不写盘）。
+     * <p><b>不碰 {@link #launches}</b>：有效启动是累计值，重置引导流程不该把它清零，
+     * 否则玩家从配置界面点一次「重新引导」就丢掉全部记录。
+     */
     private static void resetInMemory() {
         state = State.FIRST_LAUNCH;
         step = 1;
-        launches = 0;
+        // 不重置 launches 与 grantedThisSession：前者是累计值，后者是
+        // 「本次进程发过没有」，都与状态文件无关
     }
 
     /**
@@ -240,6 +279,9 @@ public final class GameState {
                     parsedLaunches = 0;
                 }
             }
+            // 旧版本留下的 legacy_launches 一行不认识就直接忽略：
+            // 那个数只在界面上用来提醒「偏大」，界面删了也就不需要它了，
+            // 留着这一行不影响解析，下次写盘时自然会消失
         }
 
         if (parsedState == null) {
@@ -250,6 +292,8 @@ public final class GameState {
 
         state = parsedState;
         step = parsedStep;
+        // 旧口径的数字原样保留：文件里分不出「真玩过的」和「启动一下就关的」，
+        // 换算成什么都不比原样更准
         launches = Math.max(0, parsedLaunches);
     }
 
@@ -306,6 +350,8 @@ public final class GameState {
                 "#   first_launch       欢迎页（或从未开始），下次直接重进欢迎页",
                 "#   guide_step_1.." + STEPS + "    第 1~" + STEPS + " 步，下次启动会问「是否继续」",
                 "#   normal             结束页 / 已完成，不再弹出",
+                "# launches 是「有效启动」：在存档里游玩满 1 分钟才算一次，",
+                "# 主菜单、开场动画、暂停游戏的时间都不计入。可以直接手改。",
                 KEY_STATE + "=" + stateText,
                 KEY_LAUNCHES + "=" + launchesText);
         ConfigFileUtils.writeLines(file, lines);

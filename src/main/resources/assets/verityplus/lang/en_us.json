@@ -233,7 +233,7 @@
   "verityplus.guide.step.nth": "Step %s",
 
   "verityplus.guide.welcome.pack": "Welcome to CB2495's Verity Modpack %s",
-  "verityplus.guide.welcome.plus": "Welcome to Verity Plus %s (Author: CB2495)",
+  "verityplus.guide.welcome.plus": "Thanks for installing Verity Plus %s (Author: CB2495)",
   "verityplus.guide.start.tagline": "Follow this guide to quickly configure Verity's AI brain",
   "verityplus.guide.start.import_hint": "If you have saves from an older modpack version, click 'Import Legacy Saves' below",
   "verityplus.guide.start.skip_hint": "If you are familiar with Verity's configuration and prefer manual setup, click 'Skip' to enter the game and configure manually",
@@ -280,7 +280,6 @@
   "verityplus.guide.provider.custom_desc": "Connect your own AI API, OpenAI interface only",
   "verityplus.guide.provider.groq_note": "Switched to GROQ, but model not yet configured",
   "verityplus.guide.provider.gemini_note": "Switched to Gemini, but model not yet configured",
-
 
   "verityplus.model.unknown_mark": "Unknown",
   "verityplus.model.search": "Search",
