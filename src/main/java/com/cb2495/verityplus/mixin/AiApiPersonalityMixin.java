@@ -73,11 +73,16 @@ import varmite.verity.entity.llm.AiAPI;
  * the target method arguments by simply appending them to the handler
  * method signature.
  * </pre>
- * 按 Mixin 惯例是<b>全部按声明顺序追加</b>，所以这里把四个参数
- * （{@code currentDay, karma, demonLoose} 之外的 {@code player, verity, level}）
- * 一并写上，末尾取 {@code level}。
- * <p>曾经想过只追加 {@code level} 一个，但 Mixin 不会替你挑选——
- * 它按顺序逐个比对，少写一个就会判 {@code InvalidInjectionException}。
+ * 第一版以为只需追加「除了被改的那个」以外的参数，写成了
+ * {@code (long, ServerPlayer, VerityEntity, ServerLevel, float, boolean)}，
+ * 结果进游戏崩溃。报错里给出了正确签名：
+ * <pre>
+ * Handler signature:  (JL...ServerPlayer;L...VerityEntity;L...ServerLevel;FZ)J
+ * Expected signature: (JL...ServerPlayer;L...VerityEntity;L...ServerLevel;JFZ)J
+ *                                                                    ↑ 少的是这个
+ * </pre>
+ * 「追加的目标参数」要包含目标方法<b>全部</b>参数——被改的那一个也包括在内。
+ * 现在写成 7 个参数：被改值 + 6 个目标参数。
  */
 @Mixin(value = AiAPI.class, remap = false)
 public class AiApiPersonalityMixin {
@@ -95,12 +100,37 @@ public class AiApiPersonalityMixin {
     /**
      * 把 {@code currentDay} 换成 0（仅当路线已结算）。
      *
-     * @param currentDay 原本的天数（被改的那个变量）
-     * @param player     目标方法参数 1，不用，但必须按顺序写
-     * @param verity     目标方法参数 2，不用，但必须按顺序写
+     * <h3>参数顺序（2026-12-18 崩过一次，这条是修正后的）</h3>
+     * 第一版只写了 {@code (long currentDay, ServerPlayer, VerityEntity, ServerLevel,
+     * float karma, boolean demonLoose)}，少了目标方法 {@code currentDay} 自己。
+     * 进游戏后崩在：
+     * <pre>
+     * @ModifyVariable handler ... has an invalid signature.
+     * Found unexpected argument type float at index 4, expected long.
+     * Handler signature: (J, ServerPlayer, VerityEntity, ServerLevel, F, Z)J
+     * Expected signature: (J, ServerPlayer, VerityEntity, ServerLevel, J, F, Z)J
+     * </pre>
+     * 也就是说：追加的目标参数是<b>目标方法的全部参数，一个都不能少</b>
+     * （含被改的那一个自己）。正确顺序是：
+     * <pre>
+     * 1. long   —— 被改的值本身
+     * 2. ServerPlayer player
+     * 3. VerityEntity verity
+     * 4. ServerLevel  level
+     * 5. long         currentDay   （目标方法的原值）
+     * 6. float        karma
+     * 7. boolean      demonLoose
+     * </pre>
+     * 报错里「index 4 expected long」指的就是第 5 个位置要放那个
+     * 原本就在目标方法里的 {@code long currentDay}。
+     *
+     * @param currentDay 被改的值（原值）
+     * @param player     目标方法参数 1
+     * @param verity     目标方法参数 2
      * @param level      目标方法参数 3，用来读本存档的路线数据
-     * @param karma      目标方法参数 4，不用，但必须按顺序写
-     * @param demonLoose 目标方法参数 5，不用，但必须按顺序写
+     * @param dayArg     目标方法参数 4（原来的 currentDay），用于日志
+     * @param karma      目标方法参数 5
+     * @param demonLoose 目标方法参数 6
      * @return 路线已结算时返回 {@link #ROUTE_LOCKED_DAY}，否则原值
      */
     @ModifyVariable(
@@ -115,6 +145,7 @@ public class AiApiPersonalityMixin {
             net.minecraft.server.level.ServerPlayer player,
             varmite.verity.entity.verity.VerityEntity verity,
             ServerLevel level,
+            long dayArg,
             float karma,
             boolean demonLoose) {
 
@@ -126,7 +157,7 @@ public class AiApiPersonalityMixin {
             logOnce = false;
             Log.info("[Route] PERSONALITY_BY_KARMA | ROUTE="
                     + VerityPlusWorldData.name(VerityPlusWorldData.route(level))
-                    + " | DAY " + currentDay + " -> " + ROUTE_LOCKED_DAY);
+                    + " | DAY " + dayArg + " -> " + ROUTE_LOCKED_DAY);
         }
         return ROUTE_LOCKED_DAY;
     }

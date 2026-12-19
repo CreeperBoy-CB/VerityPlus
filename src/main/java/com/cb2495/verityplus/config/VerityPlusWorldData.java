@@ -5,6 +5,10 @@ import com.cb2495.verityplus.util.Log;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
+import varmite.verity.event.WorldSpawnData;
+
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * 存档级的 VerityPlus 状态，随存档一起保存。
@@ -51,6 +55,9 @@ public class VerityPlusWorldData extends SavedData {
     /** NBT 键：路线是否已经结算（demon 已经消失并被记下）。 */
     private static final String KEY_ROUTE_LOCKED = "endingRouteLocked";
 
+    /** NBT 键：本存档已成功对 demon 结束执行过一次黎明恢复。 */
+    private static final String KEY_DAYLIGHT_RESTORED = "daylightRestoredForEnding";
+
     /**
      * 结局路线。
      * <ul>
@@ -79,6 +86,9 @@ public class VerityPlusWorldData extends SavedData {
      */
     public boolean demonEndingShown = false;
 
+    /** 只用作恢复一次性标记；旧的已结算存档未设置此键，升级后仍可补一次天时。 */
+    public boolean daylightRestoredForEnding = false;
+
     // ---------- 保存与载入 ----------
 
     @Override
@@ -86,6 +96,7 @@ public class VerityPlusWorldData extends SavedData {
         tag.putBoolean(KEY_DEMON_ENDING, demonEndingShown);
         tag.putInt(KEY_ROUTE, endingRoute);
         tag.putBoolean(KEY_ROUTE_LOCKED, endingRouteLocked);
+        tag.putBoolean(KEY_DAYLIGHT_RESTORED, daylightRestoredForEnding);
         return tag;
     }
 
@@ -101,6 +112,7 @@ public class VerityPlusWorldData extends SavedData {
         data.demonEndingShown = tag.getBoolean(KEY_DEMON_ENDING);
         data.endingRoute = tag.getInt(KEY_ROUTE);
         data.endingRouteLocked = tag.getBoolean(KEY_ROUTE_LOCKED);
+        data.daylightRestoredForEnding = tag.getBoolean(KEY_DAYLIGHT_RESTORED);
         return data;
     }
 
@@ -148,11 +160,146 @@ public class VerityPlusWorldData extends SavedData {
         data.demonEndingShown = false;
         data.endingRoute = ROUTE_UNSET;
         data.endingRouteLocked = false;
+        data.daylightRestoredForEnding = false;
+        KarmaCache cached = KARMA_CACHES.get(data);
+        if (cached != null) cached.discard();
         data.setDirty();
         Log.info("[VerityPlus] world data reset");
     }
 
     // ---------- 结局路线 ----------
+
+    /**
+     * 旧的 NBT 快照实现从未成功写回，不沿用。
+     * 新的缓存作为本存档 SavedData 的运行时成员，不跨存档共享，也不冒充持久化的击败前值。
+     */
+    private static final Map<VerityPlusWorldData, KarmaCache> KARMA_CACHES = new java.util.WeakHashMap<>();
+    /** 一次存档内结算的原版 setter 也可能发起回调；只重入同一个缓存，之后完全释放。 */
+    private static final ThreadLocal<KarmaCache> RESTORE_CACHE = new ThreadLocal<>();
+    private record LastSettlement(VerityPlusWorldData data, UUID demon, float value) {}
+    private static final ThreadLocal<LastSettlement> LAST_RECOVERY = new ThreadLocal<>();
+
+    private static KarmaCache cache(ServerLevel level) {
+        VerityPlusWorldData here = get(level);
+        KarmaCache cached = KARMA_CACHES.get(here);
+        if (cached == null) {
+            cached = new KarmaCache();
+            KARMA_CACHES.put(here, cached);
+        }
+        return cached;
+    }
+
+    private static WorldSpawnData spawn(ServerLevel level) {
+        return WorldSpawnData.get(level.getServer().overworld());
+    }
+
+    /** 当 Verity 发布或更换本场 active demon 时开始读当前值；不同存档不去重，不覆盖此 demon 已建缓存。 */
+    public static synchronized void ensureKarmaSnapshot(ServerLevel level) {
+        KarmaCache cached = cache(level);
+        WorldSpawnData current = spawn(level);
+        UUID active = current.activeDemon;
+        if (active == null) {
+            if (cached.isRestored() || cached.isRestoring()) return;
+            // 只在已选择击败、仍有快照时持有。未曾观察 demon 的新档不凭空建快照。
+            if (keepsKarmaOnDefeat(level) && cached.hasObservedDemon()) cached.lockForDefeat();
+            else cached.discard();
+            return;
+        }
+        if (!cached.belongsTo(active)) cached.begin(active, current.verityKarma);
+    }
+
+    /** 仅写入成功后才刷新；校验是同一真实数据源，防复制的临时对象或其它维度改写。 */
+    public static void recordKarmaWrite(ServerLevel level, WorldSpawnData beforeData, float before,
+                                        float after, float change, boolean increment) {
+        if (level == null || level.isClientSide) return;
+        WorldSpawnData actual = spawn(level);
+        if (actual == null || beforeData != actual || Float.compare(actual.verityKarma, after) != 0) return;
+        UUID active = actual.activeDemon;
+        KarmaCache cached = cache(level);
+        if (active == null || !cached.belongsTo(active)) return;
+        cached.written(before, after, change, increment);
+    }
+
+    /** 日志读回已锁定的击败前值，不再次加锁。 */
+    public static float defeatKarmaIfKnown(ServerLevel level) {
+        KarmaCache cached = KARMA_CACHES.get(get(level));
+        if (cached == null || !cached.isLocked()) return Float.NaN;
+        return cached.isRestored() ? spawn(level).verityKarma : cached.desired();
+    }
+
+    /** 等待原版 setter 写回快照；若漏掉死亡/被非标准删除，则经原版 setter 写回。 */
+    public static synchronized void restoreKarmaAfterVanished(ServerLevel level) {
+        if (level == null || level.isClientSide) return;
+        KarmaCache cached = RESTORE_CACHE.get();
+        boolean nested = cached != null;
+        if (!nested) cached = KARMA_CACHES.get(get(level));
+        if (cached == null) return;
+        WorldSpawnData spawn = spawn(level);
+        VerityPlusWorldData here = get(level);
+        if (!keepsKarmaOnDefeat(level)) return;
+        if (cached.isRestoring()) return;
+        if (!KarmaSettlement.acceptsSettlement(cached, spawn.activeDemon)) return;
+        LastSettlement prev = LAST_RECOVERY.get();
+        boolean settled = prev != null && prev.data() == here
+                && (spawn.activeDemon == null ? KarmaSettlement.isRetry(cached, prev.demon(), prev.value())
+                        : KarmaSettlement.isPreviousSameDemon(cached, prev.demon(), prev.value()));
+        if (settled) return;
+        float desired = cached.desired();
+        if (Float.compare(spawn.verityKarma, desired) == 0) {
+            cached.markRestored(spawn.verityKarma);
+            LAST_RECOVERY.remove();
+            return;
+        }
+        if (nested) return;
+        UUID owner = cached.observedDemon();
+        float fallback = spawn.verityKarma;
+        boolean verified = false;
+        cached.beginRestore();
+        RESTORE_CACHE.set(cached);
+        try {
+            varmite.verity.event.ModEvents.setAndSyncKarma(level, desired);
+            fallback = WorldSpawnData.get(level).verityKarma;
+            verified = Float.compare(fallback, desired) == 0;
+        } finally {
+            RESTORE_CACHE.remove();
+            cached.endRestore();
+            if (verified) LAST_RECOVERY.set(new LastSettlement(here, owner, desired));
+        }
+        cached.markRestored(fallback);
+    }
+
+    /** 在 ModEvents.onDeath 的 setter 实参上使用；调用现场（而非全局变量）确定是哪一个 ServerLevel。 */
+    private static final ThreadLocal<ServerLevel> VERITYPLUS_KARMA_LEVEL = new ThreadLocal<>();
+
+    /** 进入原版死亡处理之前，建立当前线程仅此一次的目标世界；无持久状态、无跨线程共享。 */
+    public static void bindDefeatLevel(ServerLevel level) {
+        if (level != null) VERITYPLUS_KARMA_LEVEL.set(level);
+    }
+
+    public static void clearDefeatLevel() {
+        VERITYPLUS_KARMA_LEVEL.remove();
+    }
+
+    /** 供死亡调用点替换实参，读取进入该次死亡处理时记录的 ServerLevel。 */
+    public static float restoreKarmaOnDefeatForSetter(float original) {
+        ServerLevel level = VERITYPLUS_KARMA_LEVEL.get();
+        if (level == null || level.getServer() == null) return original;
+        return restoreKarmaOnDefeat(level, original);
+    }
+
+    /** 原版 setter 从 20 被改成快照值的这次调用，只用于路线 2 结算；本方法不改世界数据。 */
+    public static float restoreKarmaOnDefeat(ServerLevel level, float original) {
+        VerityPlusWorldData here = get(level);
+        if (!here.endingRouteLocked || here.endingRoute != ROUTE_FIGHT) return original;
+        ensureKarmaSnapshot(level);
+        KarmaCache cached = cache(level);
+        if (cached.isRestoring()) return original;
+        if (!cached.lockForDefeat()) return original;
+        float preserved = cached.desired();
+        if (!KarmaSettlement.shouldPreserve(cached, spawn(level).activeDemon, original)) return original;
+        Log.info("[Route] KARMA_WRITE_REPLACED | " + preserved + " | native=" + original);
+        return KarmaSettlement.sanitizedOriginalKarma(original);
+    }
 
     /** 当前选定的路线。 */
     public static int route(ServerLevel level) {
@@ -184,6 +331,33 @@ public class VerityPlusWorldData extends SavedData {
         data.setDirty();
         Log.info("[Route] ENDING_ROUTE_SET | ROUTE=" + name(value));
         return true;
+    }
+
+    /** 本存档是否已经执行过 demon 结束的黎明时间恢复。 */
+    public static boolean isDaylightRestoredForEnding(ServerLevel level) {
+        return get(level).daylightRestoredForEnding;
+    }
+
+    /** 仅成功设置并确认规则为 true、且已经改写 dayTime 后调用。 */
+    public static void markDaylightRestored(ServerLevel level) {
+        VerityPlusWorldData data = get(level);
+        if (data.daylightRestoredForEnding) return;
+        data.daylightRestoredForEnding = true;
+        data.setDirty();
+    }
+
+    /** 读档与开始战斗时调用，按本世界当前 activeDemon 重新建立缓存。 */
+    public static void reconcileSavedSnapshot(ServerLevel level) {
+        if (level.getServer().overworld() == level) ensureKarmaSnapshot(level);
+    }
+
+    /**
+     * 是否由路线 2 接管 demon 死亡结算时的 Karma 重置。
+     * 只使用已结算且为击败的路线，避免仅选了路线但 demon 尚未消失时拦到别处的写入。
+     */
+    public static boolean keepsKarmaOnDefeat(ServerLevel level) {
+        VerityPlusWorldData data = get(level);
+        return data.endingRouteLocked && data.endingRoute == ROUTE_FIGHT;
     }
 
     /** 清空路线选择（仅限尚未结算时）。 */

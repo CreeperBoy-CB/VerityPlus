@@ -1,6 +1,7 @@
 package com.cb2495.verityplus.client;
 
 import com.cb2495.verityplus.VerityPlus;
+import com.cb2495.verityplus.config.VerityPlusWorldData;
 import com.cb2495.verityplus.util.Log;
 
 import net.minecraft.server.level.ServerLevel;
@@ -137,23 +138,33 @@ public final class TimeCycleRestore {
         if (!(event.getEntity() instanceof VerityDemonEntity)) return;
         if (!(event.getEntity().level() instanceof ServerLevel level)) return;
 
+        restoreAfterGone(level);
+    }
+
+    /** 供原版事件和 demon 消失兜底共同调用；第二次只读存档标记，不重复拨动时间。 */
+    public static void restoreAfterGone(ServerLevel level) {
         var server = level.getServer();
         if (server == null || server.isDedicatedServer()) return;
 
         GameRules.BooleanValue rule = level.getGameRules().getRule(GameRules.RULE_DAYLIGHT);
-        // 本来就开着说明这场不是 Verity 冻的，时间点也不一定是它拽到半夜的，
-        // 两点都不去动
-        if (rule.get()) return;
+        // 实测规则为 true 时也可能没有恢复时间，不再用它决定是否执行。
+        if (VerityPlusWorldData.isDaylightRestoredForEnding(level)) return;
 
         long before = level.getDayTime();
         long target = dawnEveAfter(before);
 
+        boolean ruleBefore = rule.get();
         rule.set(true, server);
+        if (!level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).get()) {
+            Log.warn("[DemonEnding] DAYLIGHT_CYCLE_RULE_NOT_RESTORED | RULE_AFTER=false | DAY_TIME="
+                    + before);
+            return;
+        }
         level.setDayTime(target);
-
-        Log.info("[DemonEnding] DAYLIGHT_CYCLE_RESTORED | doDaylightCycle=true"
-                + " | DAY_TIME=" + before + " -> " + target
-                + " (day " + (target / TICKS_PER_DAY) + ", +" + DAWN_EVE + ")");
+        Log.info("[DemonEnding] DAYLIGHT_CYCLE_RESTORED | RULE_BEFORE=" + ruleBefore
+                + " | RULE_AFTER=true | DAY_TIME=" + before + " -> " + level.getDayTime()
+                + " (target=" + target + ", day " + (target / TICKS_PER_DAY) + ", +" + DAWN_EVE + ")");
+        VerityPlusWorldData.markDaylightRestored(level);
     }
 
     /** 轮询间隔，单位 tick（5 秒）。太密没必要，太稀玩家会觉得「怎么又天黑了」。 */
@@ -178,10 +189,9 @@ public final class TimeCycleRestore {
      * 把它清成 {@code null}。用它的好处是<b>和 Verity 的判定完全一致</b>，
      * 不会出现「我们以为没了、Verity 以为还在」的分歧。
      *
-     * <h3>为什么不在这里拨时间</h3>
-     * 轮询只负责<b>恢复规则</b>，不动 {@code dayTime}。拨时间只在
-     * demon 死亡的<b>那一刻</b>做一次——如果轮询也拨，时间会每 5 秒跳一次，
-     * 玩家根本没法正常度过一天。
+     * <h3>时间只调一次</h3>
+     * 轮询只负责<b>恢复规则</b>；若存档已经有路线结算、却没有成功恢复天时时标，也补一次。
+     * 每次执行由存档级标记去重，避免每 5 秒都跳一天。正常死亡与显式兜底走同一份判定。
      *
      * <h3>玩家自己关掉的情况</h3>
      * 分不清「Verity 关的」和「玩家自己关的」。代价见类注释的已知取舍：
@@ -204,9 +214,19 @@ public final class TimeCycleRestore {
         // 时间冻着，但 demon 已经不在 → 是残留，恢复
         if (WorldSpawnData.get(level).hasLiveDemon()) return;
 
+        long before = level.getDayTime();
         rule.set(true, server);
+        if (!rule.get()) return;
+        boolean hasEnding = VerityPlusWorldData.routeLocked(level);
+        long target = before;
+        if (hasEnding && !VerityPlusWorldData.isDaylightRestoredForEnding(level)) {
+            target = dawnEveAfter(before);
+            level.setDayTime(target);
+            VerityPlusWorldData.markDaylightRestored(level);
+        }
         Log.info("[DemonEnding] DAYLIGHT_CYCLE_POLL_RESTORED | doDaylightCycle=true"
-                + " | NO_LIVE_DEMON | DAY_TIME=" + level.getDayTime());
+                + " | NO_LIVE_DEMON | DAY_TIME=" + before
+                + (hasEnding ? " -> " + target : ""));
     }
 
     /**

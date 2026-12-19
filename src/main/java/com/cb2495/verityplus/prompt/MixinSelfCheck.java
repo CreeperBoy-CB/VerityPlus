@@ -160,6 +160,8 @@ public final class MixinSelfCheck {
                 checkAudioHud(found);
                 checkDaylightCycle(found);
                 checkSummonGuard(found);
+                checkKarmaGuard(found);
+                checkDemonTickRecovery(found);
             }
         } catch (Throwable t) {
             // 自检本身绝不能影响启动
@@ -275,6 +277,46 @@ public final class MixinSelfCheck {
             }
         } catch (Throwable t) {
             found.add("Tools not found: " + t);
+        }
+    }
+
+    /**
+     * 核对原版扣好感所用方法的存在性与参数，避免参数截留 Mixin 静默失效。
+     * 具体调用点由编译后的 ASM 探针确认。
+     */
+    private static void checkKarmaGuard(List<String> found) {
+        try {
+            Class<?> target = Class.forName("varmite.verity.event.ModEvents",
+                    false, MixinSelfCheck.class.getClassLoader());
+            boolean foundMethod = false;
+            for (Method method : target.getDeclaredMethods()) {
+                if ("setAndSyncKarma".equals(method.getName()) && method.getParameterCount() == 2
+                        && method.getReturnType() == void.class) {
+                    foundMethod = true;
+                    break;
+                }
+            }
+            if (!foundMethod) {
+                found.add("ModEvents.setAndSyncKarma (Fight ending karma guard inactive)");
+            }
+        } catch (Throwable t) {
+            found.add("ModEvents not found: " + t);
+        }
+    }
+
+    /** 检查用于补结算 demon 的每个世界实体 tick 回调确实存在。 */
+    private static void checkDemonTickRecovery(List<String> found) {
+        try {
+            Class<?> clazz = Class.forName("net.minecraft.server.level.ServerLevel",
+                    false, MixinSelfCheck.class.getClassLoader());
+            boolean hasTick = false;
+            for (Method method : clazz.getDeclaredMethods()) {
+                if ("m_8647_".equals(method.getName()) && method.getParameterCount() == 1
+                        && method.getReturnType() == void.class) { hasTick = true; break; }
+            }
+            if (!hasTick) found.add("ServerLevel.m_8647_ (demon disappearance fallback inactive)");
+        } catch (Throwable t) {
+            found.add("ServerLevel tickNonPassenger not found: " + t);
         }
     }
 

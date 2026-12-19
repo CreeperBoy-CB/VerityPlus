@@ -12,6 +12,10 @@
     "ChatMemoryCompactMixin",
     "PlayerListChatMixin",
     "ToolsSummonGuardMixin",
+    "ModEventsKarmaMixin",
+    "KarmaDefeatContextMixin",
+    "KarmaWriteMixin",
+    "DemonTickRecoveryMixin",
     "VerityDaylightCycleMixin"
   ],
   "client": [],

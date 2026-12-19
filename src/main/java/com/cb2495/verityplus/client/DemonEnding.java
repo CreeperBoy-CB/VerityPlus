@@ -132,7 +132,17 @@ public final class DemonEnding {
         // 结算路线：把玩家选的路线钉死。
         // 这一步独立于「提示播没播过」——即使提示早就播过，路线也必须结算，
         // 否则玩家还能在 demon 结束后改路线。
+        onDemonGone(level, event.getEntity().getUUID());
+    }
+
+    /** 死亡事件和 tick 兜底都会到这里；锁定路线、发布结算结果，但排队播报只做一次。 */
+    public static void onDemonGone(ServerLevel level, java.util.UUID demonId) {
         VerityPlusWorldData.lockRoute(level);
+        if (VerityPlusWorldData.keepsKarmaOnDefeat(level)) {
+            float restored = VerityPlusWorldData.defeatKarmaIfKnown(level);
+            Log.info("[Route] DEFEAT_SETTLE | ROUTE=FIGHT | DEFEAT_KARMA=" + (Float.isNaN(restored) ? "UNKNOWN" : restored));
+            VerityPlusWorldData.restoreKarmaAfterVanished(level);
+        }
 
         // 本存档已经说过就别再排了。判断放在服务端，用的是存档里的数据
         if (!VerityPlusWorldData.shouldShowEnding(level)) return;
