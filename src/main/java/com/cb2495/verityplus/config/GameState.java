@@ -337,6 +337,8 @@ public final class GameState {
                     }
                 }
             }
+            // 旧版本留下的 demon_ending 一行不认识就直接忽略：那个状态已经
+            // 挪进存档（VerityPlusWorldData），全局文件里不再需要它
             // 旧版本留下的 legacy_launches 一行不认识就直接忽略：
             // 那个数只在界面上用来提醒「偏大」，界面删了也就不需要它了，
             // 留着这一行不影响解析，下次写盘时自然会消失

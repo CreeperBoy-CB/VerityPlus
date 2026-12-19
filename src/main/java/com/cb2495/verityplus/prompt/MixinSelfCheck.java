@@ -158,6 +158,8 @@ public final class MixinSelfCheck {
                 checkAiApi(found);
                 checkPlayerList(found);
                 checkAudioHud(found);
+                checkDaylightCycle(found);
+                checkSummonGuard(found);
             }
         } catch (Throwable t) {
             // 自检本身绝不能影响启动
@@ -211,6 +213,68 @@ public final class MixinSelfCheck {
             }
         } catch (Throwable t) {
             found.add("AiManager not found: " + t);
+        }
+    }
+
+    /**
+     * 检查 {@code VerityEntity.m_8119_} 里有没有 {@code doDaylightCycle.set(...)}。
+     *
+     * <h3>查不了字节码细节，只能查方法在不在</h3>
+     * {@code @WrapOperation} 真正匹配的是方法体里那一条
+     * {@code invokevirtual GameRules$BooleanValue.m_46246_}。反射看不到方法体，
+     * 所以这里退一步：确认 {@code m_8119_} 这个方法存在。
+     * <p>方法在、注入点不在的情况，{@code require = 0} 会静默放过，
+     * 表现是「昼夜循环还是被 Verity 冻住」。这时去日志搜
+     * {@code DAYLIGHT_FREEZE_BLOCKED}——一条都没有就说明没挂上，
+     * 用 {@code javap -c} 重新核对那条调用的描述符。
+     */
+    private static void checkDaylightCycle(List<String> found) {
+        try {
+            Class<?> clazz = Class.forName("varmite.verity.entity.verity.VerityEntity",
+                    false, MixinSelfCheck.class.getClassLoader());
+            boolean hasTick = false;
+            for (Method method : clazz.getDeclaredMethods()) {
+                if ("m_8119_".equals(method.getName()) && method.getParameterCount() == 0) {
+                    hasTick = true;
+                    break;
+                }
+            }
+            if (!hasTick) {
+                found.add("VerityEntity.m_8119_ (daylight-cycle guard inactive). "
+                        + "The un-obfuscated name may have changed; "
+                        + "check VerityDaylightCycleMixin's @WrapOperation target");
+            }
+        } catch (Throwable t) {
+            found.add("VerityEntity not found: " + t);
+        }
+    }
+
+    /**
+     * 检查 {@code Tools.transform_next_day} 在不在。
+     *
+     * <p>{@code ToolsSummonGuardMixin} 用它拦路线 2 之后的召唤。
+     * 找不到时工具名可能变了，那个 mixin 会静默失效
+     * （{@code require = 0}），表现是「路线 2 之后 LLM 还能召唤 demon」。
+     * <p>日志里搜 {@code SUMMON_BLOCKED} 可以确认它有没有真的生效。
+     */
+    private static void checkSummonGuard(List<String> found) {
+        try {
+            Class<?> clazz = Class.forName("varmite.verity.entity.llm.actions.Tools",
+                    false, MixinSelfCheck.class.getClassLoader());
+            boolean foundMethod = false;
+            for (Method method : clazz.getDeclaredMethods()) {
+                if ("transform_next_day".equals(method.getName())
+                        && method.getParameterCount() == 0) {
+                    foundMethod = true;
+                    break;
+                }
+            }
+            if (!foundMethod) {
+                found.add("Tools.transform_next_day (summon guard inactive). "
+                        + "Check ToolsSummonGuardMixin's @ModifyReturnValue method name");
+            }
+        } catch (Throwable t) {
+            found.add("Tools not found: " + t);
         }
     }
 

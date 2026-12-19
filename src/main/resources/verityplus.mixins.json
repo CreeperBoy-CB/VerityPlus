@@ -5,11 +5,14 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "verityplus.refmap.json",
   "mixins": [
+    "AiApiPersonalityMixin",
     "AiApiPromptMixin",
     "AiManagerTtsMixin",
     "AudioHudTextMixin",
     "ChatMemoryCompactMixin",
-    "PlayerListChatMixin"
+    "PlayerListChatMixin",
+    "ToolsSummonGuardMixin",
+    "VerityDaylightCycleMixin"
   ],
   "client": [],
   "injectors": {

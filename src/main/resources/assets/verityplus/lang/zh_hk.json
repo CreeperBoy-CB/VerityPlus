@@ -328,6 +328,7 @@
   "verityplus.milestone.sponsor_hover": "點擊把 /vc sponsor 填入聊天框，按 Enter 查看微信贊賞碼",
   "verityplus.milestone.repo_link": "[作者的Github倉庫]",
   "verityplus.milestone.repo_hover": "點擊進入作者的 GitHub 倉庫（會先彈確認）",
+  "verityplus.demon.end": "Verity 原版的內容到這裡就結束了，實驗室等後續內容將在之後的 Verity Plus 版本中加入。如果你玩得開心或想支持作者，可以 %1$s 使用微信掃碼贊助主播，或者來到 %2$s 免費點個 Star！",
 
   "verityplus.guide.question.provider": "首先，請選擇 Verity AI 大腦的提供商",
   "verityplus.guide.question.api_key": "請在此處填入你的 API Key",

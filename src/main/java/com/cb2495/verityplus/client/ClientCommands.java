@@ -52,7 +52,8 @@ public class ClientCommands {
                             return 1;
                         })
                 )
-                .then(sponsorNode());
+                .then(sponsorNode())
+                .then(routeNode());
 
         if (helper) {
             root.then(Commands.literal("help")
@@ -118,6 +119,136 @@ public class ClientCommands {
                     ChatLinks.openSponsor();
                     return 1;
                 });
+    }
+
+    /**
+     * {@code /vc route}：手动指定结局路线。
+     *
+     * <h3>为什么让玩家自己选，而不是自动判断</h3>
+     * 「感化」和「击败」在代码里最终都走同一个 {@code LivingDeathEvent}：
+     * {@code transform_to_normal} 内部是 {@code discard()}，
+     * 而 {@code discard()} 等价于 {@code remove(KILLED)}。
+     * 事件里分不出是谁让 demon 消失的。
+     * <p>曾经考虑过「有没有对 demon 造成过伤害」当判据，但玩家在慌乱中
+     * 有概率误打中——那样会被算成「击败」，与实际情况不符。
+     * 所以第一版<b>完全以玩家指令为准</b>：即使选了感化之后又把 demon 打死，
+     * 也仍算感化。
+     *
+     * <h3>什么时候能改</h3>
+     * demon 消失、路线结算之后就锁定，不允许中途改。
+     * 否则同一个存档的 Verity 行为会前后矛盾（先禁止召唤，又变成允许）。
+     * 想重来只能在<b>结算之前</b>用 {@code /vc route reset}。
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> routeNode() {
+        return Commands.literal("route")
+                .executes(ctx -> {
+                    showRouteStatus();
+                    return 1;
+                })
+                .then(Commands.literal("calm")
+                        .executes(ctx -> {
+                            chooseRoute(com.cb2495.verityplus.config.VerityPlusWorldData.ROUTE_CALM);
+                            return 1;
+                        })
+                )
+                .then(Commands.literal("fight")
+                        .executes(ctx -> {
+                            chooseRoute(com.cb2495.verityplus.config.VerityPlusWorldData.ROUTE_FIGHT);
+                            return 1;
+                        })
+                )
+                .then(Commands.literal("reset")
+                        .executes(ctx -> {
+                            resetRoute();
+                            return 1;
+                        })
+                );
+    }
+
+    /** 当前存档的服务端世界；单人存档才有，多人服务器返回 {@code null}。 */
+    private static net.minecraft.server.level.ServerLevel serverLevel() {
+        var server = Minecraft.getInstance().getSingleplayerServer();
+        return server == null ? null : server.overworld();
+    }
+
+    /** 选路线并给反馈。 */
+    private static void chooseRoute(int route) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+
+        var level = serverLevel();
+        if (level == null) {
+            mc.player.displayClientMessage(Component.literal("[VerityPlus] 只能在单人存档里选择结局路线。")
+                    .withStyle(ChatFormatting.YELLOW), false);
+            return;
+        }
+
+        if (!com.cb2495.verityplus.config.VerityPlusWorldData.setRoute(level, route)) {            mc.player.displayClientMessage(Component.literal(
+                            "[VerityPlus] 路线已经结算，不能再改。想重来先删掉存档里的 "
+                                    + "data/verityplus_world.dat，或开新存档。")
+                    .withStyle(ChatFormatting.RED), false);
+            return;
+        }
+
+        String label = route == com.cb2495.verityplus.config.VerityPlusWorldData.ROUTE_CALM
+                ? "感化" : "击败";
+        mc.player.displayClientMessage(Component.literal("[VerityPlus] ").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal("已将结局路线设为「").withStyle(ChatFormatting.WHITE))
+                .append(Component.literal(label).withStyle(ChatFormatting.AQUA))
+                .append(Component.literal("」。demon 消失后生效，届时不能再改。")
+                        .withStyle(ChatFormatting.WHITE)),
+                false);
+    }
+
+    /** 清空路线。 */
+    private static void resetRoute() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        var level = serverLevel();
+        if (level == null) return;
+
+        if (!com.cb2495.verityplus.config.VerityPlusWorldData.clearRoute(level)) {
+            mc.player.displayClientMessage(Component.literal(
+                    "[VerityPlus] 路线已经结算，不能清空。").withStyle(ChatFormatting.RED), false);
+            return;
+        }
+        mc.player.displayClientMessage(Component.literal("[VerityPlus] 已清空结局路线。")
+                .withStyle(ChatFormatting.YELLOW), false);
+    }
+
+    /** 打印当前路线。 */
+    private static void showRouteStatus() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        var level = serverLevel();
+        if (level == null) {
+            mc.player.displayClientMessage(Component.literal("[VerityPlus] 只能在单人存档里查看结局路线。")
+                    .withStyle(ChatFormatting.YELLOW), false);
+            return;
+        }
+
+        int route = com.cb2495.verityplus.config.VerityPlusWorldData.route(level);
+        boolean locked = com.cb2495.verityplus.config.VerityPlusWorldData.routeLocked(level);
+        String label = switch (route) {
+            case com.cb2495.verityplus.config.VerityPlusWorldData.ROUTE_CALM -> "感化";
+            case com.cb2495.verityplus.config.VerityPlusWorldData.ROUTE_FIGHT -> "击败";
+            default -> "未选（按原版行为）";
+        };
+
+        mc.player.displayClientMessage(Component.literal("[VerityPlus] ").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal("结局路线：").withStyle(ChatFormatting.WHITE))
+                .append(Component.literal(label).withStyle(ChatFormatting.AQUA))
+                .append(Component.literal(locked ? "（已结算，不能再改）" : "（未结算）")
+                        .withStyle(locked ? ChatFormatting.GRAY : ChatFormatting.GREEN)),
+                false);
+        mc.player.displayClientMessage(Component.literal("[VerityPlus] ").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal("用法：").withStyle(ChatFormatting.WHITE))
+                .append(ModpackHelperBridge.suggestCmd("/vc route calm", ModpackHelperBridge.CLICK_TO_FILL))
+                .append(Component.literal(" / ").withStyle(ChatFormatting.WHITE))
+                .append(ModpackHelperBridge.suggestCmd("/vc route fight", ModpackHelperBridge.CLICK_TO_FILL))
+                .append(Component.literal(" / ").withStyle(ChatFormatting.WHITE))
+                .append(ModpackHelperBridge.suggestCmd("/vc route reset", ModpackHelperBridge.CLICK_TO_FILL)),
+                false);
     }
 
     /**

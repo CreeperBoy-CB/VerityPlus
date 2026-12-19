@@ -328,6 +328,7 @@
   "verityplus.milestone.sponsor_hover": "Click to fill /vc sponsor into the chat box, then press Enter to view the WeChat reward code",
   "verityplus.milestone.repo_link": "[the author's GitHub repo]",
   "verityplus.milestone.repo_hover": "Click to open the author's GitHub repo (asks for confirmation first)",
+  "verityplus.demon.end": "That is where the original Verity content ends. The laboratory and other follow-up content will be added in a later Verity Plus version. If you had fun with it or want to support the author, you can %1$s scan the WeChat reward code, or visit %2$s and give the author a free Star!",
 
   "verityplus.guide.question.provider": "First, select the provider for Verity's AI brain",
   "verityplus.guide.question.api_key": "Enter your API Key here",
