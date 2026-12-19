@@ -382,12 +382,19 @@ public final class PromptOverride {
      * {@code if (name == null || name.isBlank()) name = "Verity";}）。
      * <p>读不到配置时返回 {@code null}，调用方据此跳过整个处理。
      *
+     * <h3>缓存与失效时机</h3>
+     * 2026-12-18 实机发现：最初这里把结果缓存在启动期，但那时
+     * Forge 尚未加载 COMMON 配置，拿到的是默认的 {@code Verity}。之后玩家改成
+     * {@code Six-Seventy}，系统消息（含客户端聊天过滤）仍认旧名字，导致整句不截断。
+     * 现在只在玩家聊天与 AI 广播这类实际命中处读取，并在本模组保存 Verity 配置时
+     * 主动清缓存；{@code VeritySpec.save} 已经验证「保存后不保证发 Reloading 事件」。
+     * 因此不会依赖总线上可能没发的信号做正确性判断。
+     *
      * <h3>为什么用反射读</h3>
      * 本项目不 import Verity 的类，避免编译期绑定到某个版本。
-     * 这条路走的是已有的 {@code VeritySpec}，它内部就是反射。
-     * <p>但 {@code VeritySpec} 依赖 {@code Minecraft.getInstance()}（读配置要 gameDirectory），
-     * 而本方法运行在<b>服务端线程</b>上。所以这里不能用它——直接读
-     * {@code ForgeConfigSpec.ConfigValue} 更快也更安全。
+     * {@code VeritySpec} 拉入客户端配置界面一整套类；服务端录制或广播不需要加载 UI，
+     * 这里直接读 {@code ForgeConfigSpec.ConfigValue}，现场刷新供两个入口共用。
+     * {@code AiManager} 发给玩家的是已构造好的纯文本，广播时线程并不固定，缓存用 volatile。
      */
     /**
      * 这条文本是不是 Verity 自己在说话（形如 {@code <Verity> ...}）。
@@ -406,6 +413,33 @@ public final class PromptOverride {
         if (text == null || text.isEmpty()) return false;
         String prefix = veritySpeakerPrefix();
         return prefix != null && text.startsWith(prefix);
+    }
+
+    /**
+     * 说话前缀的缓存，玩家聊天过滤与服务端广播共用。
+     * 只在配置保存或重载后失效，不在回复热路径上反射。
+     * {@code volatile}：{@code broadcastSystemMessage} 可能在多个线程上被调用。
+     */
+    private static volatile String speakerPrefixCache;
+
+    /** Verity 的 COMMON 配置加载/重载：仅在这些事件到达时刷新前缀；不注册客户端配置 UI。 */
+    public static void onVerityConfigReload(net.minecraftforge.fml.event.config.ModConfigEvent event) {
+        if (!"verity".equals(event.getConfig().getModId())) return;
+        // ModConfigEvent 的监听内容由独立的事件入口注册，这个类不依赖客户端注解。
+        invalidateSpeakerCache();
+    }
+
+    /** 配置界面保存后调用；与自动 Reloading 事件重复调用只会多一次字符串拼接。 */
+    public static void invalidateSpeakerCache() {
+        speakerPrefixCache = null;
+    }
+
+    /**
+     * 读取当前说话前缀。首次调用须在配置加载之后；手动保存后由 invalidate 保证下次刷新。
+     * 也兼容绕过本模组界面直接改配置的热重载，只要 Forge 发出事件。
+     */
+    public static String currentVeritySpeakerPrefix() {
+        return veritySpeakerPrefix();
     }
 
     private static String veritySpeakerPrefix() {
@@ -438,15 +472,6 @@ public final class PromptOverride {
             return null;
         }
     }
-
-    /**
-     * 说话前缀的缓存。
-     * <p>为什么可以缓存：它只在游戏启动时读一次配置，运行期不变。
-     * 但如果玩家在配置界面里改了名字，缓存就过期了——代价是这一局里
-     * 聊天栏不截断（而不是截错），可以接受。
-     * <p>用 {@code volatile}：{@code broadcastSystemMessage} 可能在多个线程上被调用。
-     */
-    private static volatile String speakerPrefixCache;
 
     /** 把一段文本压成「长度 + 有没有分隔符」的可读形式。 */
     private static String describe(String text) {

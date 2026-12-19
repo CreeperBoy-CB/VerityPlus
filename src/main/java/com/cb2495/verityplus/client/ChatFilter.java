@@ -94,8 +94,12 @@ public class ChatFilter {
         // 曾经这里只判断"含不含 |||"就动手，结果玩家打一句
         // 「你的|||前允许出现英文专有名词吗」，聊天栏里只剩「你的」——
         // ||| 只是三个竖线，玩家也能输入，它不是模型专属的标记。
-        if (PromptOverride.looksLikeVerity(text)) {
+        boolean verity = PromptOverride.looksLikeVerity(text);
+        if (verity) {
             String display = splitBilingual(text);
+            System.out.println("[VerityPlus][CHAT] client filter prefix=" + PromptOverride.currentVeritySpeakerPrefix()
+                    + " hasSeparator=" + text.contains(PromptOverride.SEPARATOR)
+                    + " truncated=" + !display.equals(text));
             if (!display.equals(text)) {
                 event.setMessage(styled(display, message));
                 // 截断之后继续往下走，这里<b>不能</b> return。

@@ -28,6 +28,9 @@ public class VerityPlus {
 
     public VerityPlus() {
         FMLJavaModLoadingContext.get().getModEventBus().addListener(this::onClientSetup);
+        // COMMON 配置加载后由事件总线广播，刷新只影响聊天识别的名字缓存。
+        FMLJavaModLoadingContext.get().getModEventBus().addListener(
+                com.cb2495.verityplus.prompt.PromptOverride::onVerityConfigReload);
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {

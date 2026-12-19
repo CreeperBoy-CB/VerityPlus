@@ -107,9 +107,9 @@ public final class MixinSelfCheck {
      */
     private static void reportRuntimeOnce() {
         if (!SEEN_SYSTEM_PROMPT.get()) return;
+        // broadcast 的注入处理器已命中时，纯英文或短消息可能不含 |||，不能据此断言没有生效。
         if (SEEN_DISPLAY.get()) return;
         if (!RUNTIME_REPORTED.compareAndSet(false, true)) return;
-
         // 给同一轮里其它注入点一点时间：它们由同一次回复触发，
         // 但执行顺序上 display 可能晚于 systemPrompt
         Thread watchdog = new Thread(() -> {
@@ -121,8 +121,8 @@ public final class MixinSelfCheck {
             }
             if (SEEN_DISPLAY.get()) return;
             System.out.println(TAG + "WARN display hook never fired after an AI reply. "
-                    + "Chat truncation is NOT active. "
-                    + "(speech fired=" + SEEN_SPEECH.get() + ")");
+                    + "Chat hook has not been hit; prefix or chat truncation may be inactive. "
+                    + "(speech fired=" + SEEN_SPEECH.get() + "; broadcast with no ||| is valid)");
             System.out.println(TAG + "WARN check the @ModifyVariable target of "
                     + "PlayerListChatMixin; a wrong @At(INVOKE) silently never matches");
         }, "VerityPlus-SelfCheck-Watchdog");

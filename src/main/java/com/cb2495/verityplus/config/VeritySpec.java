@@ -171,8 +171,9 @@ public final class VeritySpec {
             // 保存失败就不清缓存：磁盘上还是旧值，清了反而读到旧值
             return;
         }
-        // 保存成功，本模组的缓存必须跟着失效
+        // 保存成功，本模组的缓存必须跟着失效；聊天识别缓存不能等不一定派发的 Reloading 事件
         VerityConfigManager.invalidateCache();
+        com.cb2495.verityplus.prompt.PromptOverride.invalidateSpeakerCache();
     }
 
     // ============================================================
