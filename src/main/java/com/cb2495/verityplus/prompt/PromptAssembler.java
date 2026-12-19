@@ -54,9 +54,12 @@ import java.util.regex.Pattern;
  * 直接<b>放弃替换</b>、原样返回 Verity 的提示词，行为退化成没装这个功能。
  * 宁可没用，不能把给模型的提示搞坏。
  *
- * <h3>双语规则</h3>
- * {@code verity.md} 里的 {@code {LANG_RULE}} 由本类按玩家的显示语言填：
- * 中文界面下模型才被要求「中文 ||| English」。玩家玩英文界面时不该收到中文指令。
+ * <h3>没有「语言规则」占位符</h3>
+ * 曾经有一个本模组自己的 {@code {LANG_RULE}}：按玩家界面语言填「中文 ||| English」或
+ * 「只在中文输入时用 |||」。2026-12-18 决定<b>移除这条机制</b>——
+ * 模板里的 OUTPUT FORMAT 已经写清楚了双语格式，不再额外按界面语言切换，
+ * 因此 {@link #assemble(String, String, boolean)} 的 {@code chineseUi} 参数
+ * 也不再被使用（保留签名是为了不动调用方）。
  *
  * <h3>线程</h3>
  * {@code getSystemPrompt} 在服务端主线程上被调用，纯字符串处理，不开线程、不加锁。
@@ -66,27 +69,6 @@ public final class PromptAssembler {
     private PromptAssembler() {}
 
     private static final String TAG = "[VerityPlus][PROMPT] ";
-
-    /** 本模组自己占的占位符，不是 Verity 的。 */
-    static final String LANG_RULE_KEY = "LANG_RULE";
-
-    /**
-     * 中文界面下插进模板的语言规则。
-     * <p>为什么必须把「CJK」说死：只写「中文 ||| English」时，
-     * 模型偶尔会把第二段也写成中文，或者中英混在一段里。
-     */
-    static final String LANG_RULE_ZH =
-            "**语言**：玩家用中文说话时，第一段必须是简体中文，第二段必须是纯英文翻译；"
-                    + "玩家用英文说话时只回英文、不出现 `|||`。";
-
-    /**
-     * 非中文界面下的语言规则。
-     * <p>刻意写得接近「什么都不做」：非中文玩家没有双语需求，
-     * {@code verity.md} 里那几条 {@code |||} 的例子本身已经说明了格式，
-     * 再叠一条强规则只会让模型更爱输出分隔符。
-     */
-    static final String LANG_RULE_OTHER =
-            "**Language**: reply in the player's language. Use the `|||` form only when the player wrote in Chinese.";
 
     /** {@code verity.xml} 里那些会被 Verity 原地替换、标签留下来的锚点。 */
     private static final String[] ANCHORED = {
@@ -108,8 +90,8 @@ public final class PromptAssembler {
      *
      * @param builtin   Verity 自己产生、已经填好全部占位符的提示词；
      *                  {@code null} 或空时无从下手，原样返回
-     * @param template  {@link PromptTemplate#body()}，含 {@code {LANG_RULE}}
-     * @param chineseUi 玩家界面是不是中文
+     * @param template  {@link PromptTemplate#body()}
+     * @param chineseUi 不再使用（原来决定 {@code {LANG_RULE}} 填哪一版，该机制已移除）
      * @return 最终交给模型的提示词
      */
     public static String assemble(String builtin, String template, boolean chineseUi) {
@@ -118,8 +100,7 @@ public final class PromptAssembler {
 
         try {
             Map<String, String> dynamic = extractDynamic(builtin);
-            String body = template.replace("{" + LANG_RULE_KEY + "}",
-                    chineseUi ? LANG_RULE_ZH : LANG_RULE_OTHER);
+            String body = template;
 
             // 用 Verity 自己的填值规则填：证明这套占位符语法与它是同一套
             String filled = fill(body, dynamic);

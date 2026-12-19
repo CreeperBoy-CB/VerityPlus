@@ -75,9 +75,8 @@ public final class PromptTemplate {
 
     /**
      * 取模板正文。
-     * <p>正文里除了给 Verity 填的 11 个占位符，还有一个<b>本模组自己的</b>
-     * {@code {LANG_RULE}}：它按玩家的显示语言在 {@link PromptAssembler} 里被填掉，
-     * 填完之后整段文本才能交给 Verity。
+     * <p>正文里只有给 Verity 填的占位符，没有本模组自己的占位符——
+     * 原来那个 {@code {LANG_RULE}} 在 2026-12-18 随语言规则机制一起移除了。
      *
      * @return 模板正文；资源缺失时返回 {@link #FALLBACK}
      */

@@ -79,7 +79,9 @@ public final class PromptOverride {
         MixinSelfCheck.noteSystemPrompt();
         String assembled = builtin;
         if (isPromptEnhanced()) {
-            assembled = PromptAssembler.assemble(builtin, PromptTemplate.body(), chineseUi());
+            // chineseUi 参数仍然传，但 PromptAssembler 已经不再用它：
+            // 原来的 {LANG_RULE} 机制在 2026-12-18 移除，模板里不再有那个占位符
+            assembled = PromptAssembler.assemble(builtin, PromptTemplate.body(), true);
         }
         if (OBSERVE) {
             try {
@@ -110,27 +112,6 @@ public final class PromptOverride {
         try {
             return com.cb2495.verityplus.config.ModConfig.isPromptEnhanced();
         } catch (Throwable t) {
-            return true;
-        }
-    }
-
-    /**
-     * 玩家界面是不是中文。
-     * <p>决定 {@code {LANG_RULE}} 填哪一版：只有中文界面下才要求模型输出
-     * 「中文 ||| English」。英文界面的玩家收到中文指令是没道理的。
-     * <p>用 Minecraft 自己的语言设置而不是 Forge 的 {@code en_us} 兜底判断——
-     * 玩家装了中文材质包但开着英文界面时，应该按英文算。
-     */
-    static boolean chineseUi() {
-        try {
-            // getSelected() 在 1.20.1 返回的是语言代码字符串（"zh_cn"），
-            // 不是 LanguageInfo——1.19 之前的老代码里有个 getSelected().getCode()，
-            // 那个 API 已经不在了。
-            String code = net.minecraft.client.Minecraft.getInstance().getLanguageManager().getSelected();
-            return code != null && code.startsWith("zh");
-        } catch (Throwable t) {
-            // 专用服务端没有 Minecraft 客户端实例。本模组是 CLIENT 侧，
-            // 正常不会到这儿；真到了就按中文处理——这是本模组的目标用户
             return true;
         }
     }
