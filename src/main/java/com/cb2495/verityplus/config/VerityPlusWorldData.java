@@ -5,7 +5,9 @@ import com.cb2495.verityplus.util.Log;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.nbt.Tag;
 import varmite.verity.event.WorldSpawnData;
+import varmite.verity.entity.llm.store.memory.VerityMemoryManager;
 
 import java.util.Map;
 import java.util.UUID;
@@ -62,7 +64,7 @@ public class VerityPlusWorldData extends SavedData {
      * 结局路线。
      * <ul>
      *   <li>{@link #ROUTE_UNSET} —— 还没选；demon 消失时按「未选」处理，行为等同原版；</li>
-     *   <li>{@link #ROUTE_CALM} —— 感化：Verity 基本恢复原样，之后被激怒仍可再召唤 demon；</li>
+     *   <li>{@link #ROUTE_CALM} —— 感化：禁止再次变形为 demon；若 demon 被击杀，结算直接改为击败；</li>
      *   <li>{@link #ROUTE_FIGHT} —— 击败：Karma 保留原值、禁止再次召唤、低好感时表现畏惧。</li>
      * </ul>
      * <p><b>以玩家指令为准</b>：即使选了感化之后又把 demon 打死，也仍算感化。
@@ -72,6 +74,12 @@ public class VerityPlusWorldData extends SavedData {
 
     /** 路线是否已结算（demon 已经消失过一次）。结算后不允许再改。 */
     public boolean endingRouteLocked = false;
+
+    /** 最近一次路线结算的本机毫秒；重入结算不刷新。 */
+    long endingSettledAt = -1L;
+    /** 只读的每玩家最近结算：记录键、时间和当时名字。 */
+    long routeStamp;
+    String routeStampPlayer = "";
 
     /** 还没选路线。 */
     public static final int ROUTE_UNSET = 0;
@@ -97,6 +105,9 @@ public class VerityPlusWorldData extends SavedData {
         tag.putInt(KEY_ROUTE, endingRoute);
         tag.putBoolean(KEY_ROUTE_LOCKED, endingRouteLocked);
         tag.putBoolean(KEY_DAYLIGHT_RESTORED, daylightRestoredForEnding);
+        tag.putLong("endingSettledAt", endingSettledAt);
+        tag.putLong("routeStamp", routeStamp);
+        if (!routeStampPlayer.isEmpty()) tag.putString("routeStampPlayer", routeStampPlayer);
         return tag;
     }
 
@@ -113,6 +124,9 @@ public class VerityPlusWorldData extends SavedData {
         data.endingRoute = tag.getInt(KEY_ROUTE);
         data.endingRouteLocked = tag.getBoolean(KEY_ROUTE_LOCKED);
         data.daylightRestoredForEnding = tag.getBoolean(KEY_DAYLIGHT_RESTORED);
+        data.endingSettledAt = tag.contains("endingSettledAt", Tag.TAG_LONG) ? tag.getLong("endingSettledAt") : -1L;
+        data.routeStamp = tag.getLong("routeStamp");
+        data.routeStampPlayer = tag.getString("routeStampPlayer");
         return data;
     }
 
@@ -161,6 +175,9 @@ public class VerityPlusWorldData extends SavedData {
         data.endingRoute = ROUTE_UNSET;
         data.endingRouteLocked = false;
         data.daylightRestoredForEnding = false;
+        data.endingSettledAt = -1L;
+        data.routeStamp = 0L;
+        data.routeStampPlayer = "";
         KarmaCache cached = KARMA_CACHES.get(data);
         if (cached != null) cached.discard();
         data.setDirty();
@@ -382,10 +399,20 @@ public class VerityPlusWorldData extends SavedData {
      */
     public static void lockRoute(ServerLevel level) {
         VerityPlusWorldData data = get(level);
+        synchronized (data) { lockAndRecord(data, level); }
+    }
+
+    private static void lockAndRecord(VerityPlusWorldData data, ServerLevel level) {
         if (data.endingRouteLocked) return;
         data.endingRouteLocked = true;
+        data.endingSettledAt = System.currentTimeMillis();
         data.setDirty();
         Log.info("[Route] ENDING_ROUTE_LOCKED | ROUTE=" + name(data.endingRoute));
+        try {
+            EndingChanges.settle(level, data);
+        } catch (RuntimeException t) {
+            Log.info("[RouteMemory] pending: " + t.getMessage());
+        }
     }
 
     /** 路线名，日志和提示里用。 */
@@ -400,6 +427,33 @@ public class VerityPlusWorldData extends SavedData {
     /** 是否禁止 Verity 再次召唤 demon（路线 2 专属）。 */
     public static boolean summonForbidden(ServerLevel level) {
         VerityPlusWorldData data = get(level);
-        return data.endingRouteLocked && data.endingRoute == ROUTE_FIGHT;
+        return data.endingRouteLocked && (data.endingRoute == ROUTE_FIGHT || data.endingRoute == ROUTE_CALM);
+    }
+
+    /** 感化结算后防止原生自然演出、现有排期或 Pleading 状态再进入怪形。 */
+    public static boolean transformationForbidden(ServerLevel level) {
+        VerityPlusWorldData data = get(level);
+        return data.endingRouteLocked && data.endingRoute == ROUTE_CALM;
+    }
+
+    /** 击杀已经进入原版死亡处理的有效 demon，感化选择改为击败。 */
+    public static void settleDemonDefeat(ServerLevel level, UUID demonId) {
+        VerityPlusWorldData data = get(level);
+        synchronized (data) {
+            WorldSpawnData world = spawn(level);
+            if (!demonId.equals(world.activeDemon) || world.verityKarma < 0) return;
+            if (data.endingRouteLocked && data.endingRoute != ROUTE_FIGHT) {
+                if (data.endingRoute == ROUTE_CALM) {
+                    Log.info("[Route] DEFEAT_OVERRIDES_CALM");
+                    data.endingRoute = ROUTE_FIGHT;
+                    data.endingSettledAt = System.currentTimeMillis();
+                    data.setDirty();
+                    EndingChanges.settle(level, data);
+                }
+                return;
+            }
+            if (!data.endingRouteLocked) data.endingRoute = ROUTE_FIGHT;
+            lockAndRecord(data, level);
+        }
     }
 }

@@ -1,6 +1,7 @@
 package com.cb2495.verityplus.mixin;
 
 import com.cb2495.verityplus.config.KarmaCallStack;
+import com.cb2495.verityplus.config.VerityPlusWorldData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,6 +23,9 @@ public abstract class KarmaDefeatContextMixin {
     private static void verityplus$bindDefeat(LivingDeathEvent event, CallbackInfo ci) {
         if (event.getEntity() instanceof VerityDemonEntity && event.getEntity().level() instanceof ServerLevel level) {
             KarmaCallStack.enterDefeat(level);
+            if (event.getEntity().isDeadOrDying()) {
+                VerityPlusWorldData.settleDemonDefeat(level, event.getEntity().getUUID());
+            }
         }
     }
 

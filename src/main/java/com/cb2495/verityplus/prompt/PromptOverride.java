@@ -2,6 +2,14 @@ package com.cb2495.verityplus.prompt;
 
 import com.cb2495.verityplus.config.VeritySpec;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 /**
  * Verity 的 AI 管线注入点的落地实现：提示词接管、双语分流。
  *
@@ -46,6 +54,63 @@ public final class PromptOverride {
      * 搜中文经常搜不到，这个教训踩过好几次。
      */
     private static final String TAG = "[VerityPlus][AI] ";
+
+    private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
+    private static final Pattern ROUTE_EVENT = Pattern.compile(
+            "^- (calm|fight)_([A-Za-z0-9_]{1,16})_[1-9][0-9]*: (\\d{4}-\\d{2}-\\d{2})$");
+    private static final Pattern ROUTE_MEMORY = Pattern.compile("^- (.+?): (.*?)(\\r?)$");
+    /**
+     * 只在提示词的记忆块里把退出记录和路线事件的 UUID 换成玩家名，
+     * 把毫秒数换成可读的本地日期。路线事件次数在键里，正文保留中文原句。
+     * 原文件、占位符和聊天记忆不动，也不为这些记忆生成口头回复。
+     */
+    public static String readableLogoutMemories(String prompt, String playerName) {
+        if (prompt == null || playerName == null || !PLAYER_NAME.matcher(playerName).matches()) return prompt;
+        String open = VerityPromptChunks.MEMORIES_HEADER;
+        String close = VerityPromptChunks.MEMORIES_FOOTER;
+        int begin = prompt.indexOf(open);
+        if (begin < 0) return prompt;
+        int lineEnd = prompt.indexOf('\n', begin + open.length());
+        if (lineEnd < 0) return prompt;
+        int body = prompt.indexOf('\n', prompt.charAt(lineEnd + 1) == '\r' ? lineEnd + 2 : lineEnd + 1);
+        int end = prompt.indexOf(close, body + 1);
+        if (body < 0 || end < 0) return prompt;
+        String memories = prompt.substring(body, end);
+        String prefix = "- last_logout_";
+        int start = memories.indexOf(prefix);
+        if ((start < 0 || prefix.length() + 40 >= memories.length())
+                && !ROUTE_EVENT.matcher(memories).find()) return prompt;
+        DateTimeFormatter format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ENGLISH);
+        StringBuilder translated = new StringBuilder(memories.length() + 16);
+        for (String line : memories.split("\n", -1)) {
+            String item = line;
+            if (item.startsWith(prefix) && item.length() > prefix.length() + 39) {
+                int colon = prefix.length() + 36;
+                String id = item.substring(prefix.length(), Math.max(prefix.length(), colon));
+                String rest = item.substring(Math.min(item.length(), colon + 2));
+                if (item.charAt(colon) == ':' && item.charAt(colon + 1) == ' ' && id.equals(java.util.UUID.fromString(id).toString())
+                        && !rest.isEmpty() && rest.chars().allMatch(ch -> ch >= '0' && ch <= '9')) {
+                    long at = Long.parseLong(rest);
+                    item = "- last_logout_" + playerName + ": "
+                            + format.format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()));
+                }
+            } else {
+                Matcher memory = ROUTE_MEMORY.matcher(item);
+                if (memory.matches() && com.cb2495.verityplus.config.EndingChanges.CALM.equals(memory.group(1))) {
+                    item = "- " + memory.group(1) + ": " + com.cb2495.verityplus.config.EndingChanges.text(playerName, com.cb2495.verityplus.config.VerityPlusWorldData.ROUTE_CALM);
+                } else if (memory.matches() && com.cb2495.verityplus.config.EndingChanges.FIGHT.equals(memory.group(1))) {
+                    item = "- " + memory.group(1) + ": " + com.cb2495.verityplus.config.EndingChanges.text(playerName, com.cb2495.verityplus.config.VerityPlusWorldData.ROUTE_FIGHT);
+                }
+                Matcher route = ROUTE_EVENT.matcher(item);
+                if (route.matches()) {
+                    item = "- " + route.group(1) + "_" + route.group(2) + ": " + route.group(3);
+                }
+            }
+            translated.append(item).append('\n');
+        }
+        translated.setLength(translated.length() - 1);
+        return prompt.substring(0, body) + translated + prompt.substring(end);
+    }
 
     /**
      * 是否输出诊断日志。

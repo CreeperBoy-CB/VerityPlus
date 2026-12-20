@@ -129,19 +129,28 @@ public final class DemonEnding {
         // 只认服务端：客户端也会发同一个事件，两边各记一次会让倒计时被重复排队
         if (!(event.getEntity().level() instanceof ServerLevel level)) return;
 
-        // 结算路线：把玩家选的路线钉死。
-        // 这一步独立于「提示播没播过」——即使提示早就播过，路线也必须结算，
-        // 否则玩家还能在 demon 结束后改路线。
+        // 正常击杀优先记击败；除此和其他 demon 消失一样，只锁定已有路线。
         onDemonGone(level, event.getEntity().getUUID());
     }
 
     /** 死亡事件和 tick 兜底都会到这里；锁定路线、发布结算结果，但排队播报只做一次。 */
     public static void onDemonGone(ServerLevel level, java.util.UUID demonId) {
-        VerityPlusWorldData.lockRoute(level);
+        int previousRoute = VerityPlusWorldData.route(level);
+        boolean wasLocked = VerityPlusWorldData.routeLocked(level);
+        if (!wasLocked) {
+            // 没有收到正常死亡事件时，仍未移除的实体不能作为结算依据（例如走开的 demon）。
+            for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+                if (entity instanceof varmite.verity.entity.demon.VerityDemonEntity && !entity.isRemoved()) return;
+            }
+        }
+        VerityPlusWorldData.settleDemonDefeat(level, demonId);
         if (VerityPlusWorldData.keepsKarmaOnDefeat(level)) {
             float restored = VerityPlusWorldData.defeatKarmaIfKnown(level);
             Log.info("[Route] DEFEAT_SETTLE | ROUTE=FIGHT | DEFEAT_KARMA=" + (Float.isNaN(restored) ? "UNKNOWN" : restored));
-            VerityPlusWorldData.restoreKarmaAfterVanished(level);
+            // 原版先清 demon、再写 Karma，最后才发出结束通知；普通死亡无需到这里再写回。
+            if (!wasLocked || previousRoute != VerityPlusWorldData.route(level)) {
+                VerityPlusWorldData.restoreKarmaAfterVanished(level);
+            }
         }
 
         // 本存档已经说过就别再排了。判断放在服务端，用的是存档里的数据

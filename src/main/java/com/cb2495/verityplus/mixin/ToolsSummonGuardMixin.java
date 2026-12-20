@@ -111,8 +111,17 @@ public class ToolsSummonGuardMixin {
         ServerLevel world = this.level;
         if (world == null) return result;
 
-        // 只有路线 2 结算之后才禁止；路线 1 和未选路线都放行
+        // 已被禁止的结算路线单独给出原因；未选路线仍保持原版。
         if (!VerityPlusWorldData.summonForbidden(world)) return result;
+        if (VerityPlusWorldData.routeLocked(world)
+                && VerityPlusWorldData.route(world) == VerityPlusWorldData.ROUTE_CALM) {
+            Log.info("[Route] SUMMON_BLOCKED | ROUTE=CALM");
+            if ("Transformation scheduled.".equals(result)) {
+                VerityState.transformFollowingDay = false;
+                VerityState.timeWillSpawn = 0L;
+            }
+            return "You cannot transform into a Demon anymore.";
+        }
 
         // 原方法如果本来就没成功（Already transformed once / Peaceful），
         // 保持它的原话，别把真实原因盖掉

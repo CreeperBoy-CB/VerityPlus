@@ -89,7 +89,10 @@ public class AiApiPromptMixin {
     private static String verityplus$replaceSystemPrompt(String builtin,
                                                          ServerPlayer player, VerityEntity verity, ServerLevel level,
                                                          long currentDay, float currentKarma, boolean demonLoose) {
-        return PromptOverride.buildSystemPrompt(builtin, builtin, currentDay, currentKarma, demonLoose);
+        String prompt = PromptOverride.buildSystemPrompt(builtin, builtin, currentDay, currentKarma, demonLoose);
+        String name = player != null && player.getGameProfile().getName() != null ? player.getGameProfile().getName()
+                : level != null && !level.players().isEmpty() ? level.players().get(0).getName().getString() : null;
+        return name == null ? prompt : PromptOverride.readableLogoutMemories(prompt, name);
     }
 
     /**
