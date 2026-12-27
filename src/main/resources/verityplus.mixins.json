@@ -20,7 +20,9 @@
     "CalmTransformationGuardMixin",
     "VerityDaylightCycleMixin"
   ],
-  "client": [],
+  "client": [
+    "VerityTitleScreenShiftMixin"
+  ],
   "injectors": {
     "defaultRequire": 0
   }

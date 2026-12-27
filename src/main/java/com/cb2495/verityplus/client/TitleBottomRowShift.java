@@ -35,6 +35,16 @@ import java.util.List;
  *
  * <p><b>为什么要用几何而不是"最底下那几个"：</b>窗口很矮的时候，主按钮组可能一直排到
  * 底部以后，单纯"取最下面四个"会挪错东西。认准原始 y 值最稳。
+ *
+ * <p><b>为什么要兼容 Verity 自己多下的 24 像素。</b>Verity 的 {@code TitleScreenMixin}
+ * 用按钮文字 {@code "multiplayer"} / {@code "mods"} 来定位。Forge 的「Mods」按钮在
+ * 英文（{@code Mods}）和德文（{@code Mods}）会命中 {@code equalsIgnoreCase("mods")}，
+ * Verity 就把 y ≥ height/4+120 的控件统一下移 24；中文（{@code Mod}）与繁体
+ * （{@code 模組}）不命中，没有这一步。那一轮下移现在由
+ * {@code VerityTitleScreenShiftMixin} 直接拦截（连版权行一起保住）。
+ * 这里仍按 x/宽度/高度认出原版底排四枚按钮，允许它们当前在 {@code rowY} 或
+ * {@code rowY+24}，统一放到 {@code rowY + 12}：后一种情况是拦截失效时
+ * 对底排的最后兜底，各样语言位置仍一致。
  */
 @Mod.EventBusSubscriber(modid = VerityPlus.MODID, value = Dist.CLIENT)
 public final class TitleBottomRowShift {
@@ -52,6 +62,9 @@ public final class TitleBottomRowShift {
      * 12 &gt; 8，正是「刚好够」的那个值，再多就是纯粹把底排往屏幕边缘推。
      */
     private static final int SHIFT = 12;
+
+    /** Verity 在英/德文命中 {@code "mods"} 后对下方控件额外下移的像素数。 */
+    private static final int VERITY_EXTRA_SHIFT = 24;
 
     /**
      * 界面初始化后把这一排挪下去。
@@ -72,12 +85,33 @@ public final class TitleBottomRowShift {
 
         // 原版这一排的 y：height/4 + 48 + 72 + 12
         int rowY = screen.height / 4 + 48 + 72 + 12;
+        int targetY = rowY + SHIFT;
 
         for (GuiEventListener child : children) {
             if (!(child instanceof AbstractWidget widget)) continue;
-            // 只认正好在原版这一排上的：别的按钮（主菜单中间那组）y 值不同，不会被挪
-            if (widget.getY() != rowY) continue;
-            widget.setY(widget.getY() + SHIFT);
+            if (!isBottomRowButton(screen, widget, rowY)) continue;
+            // 统一设到同一位置，而不是在当前位置上再加：英文/德文已经被 Verity 多加过 24
+            widget.setY(targetY);
         }
+    }
+
+    /**
+     * 是否是原版底排四枚按钮之一。
+     * <p>只按几何识别：原版底排的 y 是 {@code rowY}；Verity 在英/德文会把它
+     * 变成 {@code rowY+24}。x 与宽度组合只对应语言（20）、选项（98）、
+     * 退出（98）、辅助功能（20）这四枚，别的控件不会被误伤。
+     */
+    private static boolean isBottomRowButton(Screen screen, AbstractWidget widget, int rowY) {
+        int y = widget.getY();
+        if (y != rowY && y != rowY + VERITY_EXTRA_SHIFT) return false;
+        if (widget.getHeight() != 20) return false;
+
+        int center = screen.width / 2;
+        int x = widget.getX();
+        int width = widget.getWidth();
+        return (x == center - 124 && width == 20)
+                || (x == center - 100 && width == 98)
+                || (x == center + 2 && width == 98)
+                || (x == center + 104 && width == 20);
     }
 }
