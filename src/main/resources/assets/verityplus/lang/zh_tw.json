@@ -339,5 +339,10 @@
   "verityplus.guide.table.search_hint": "搜尋模型……",
   "verityplus.guide.table.note_capability": "註1：✅代表支援，❌代表不支援，未知代表不知道",
   "verityplus.guide.table.note_price": "註2：價格資訊為手動收集，部分資訊經過匯率換算，僅供參考，準確資訊請前往 API 提供商文件查詢，格式：輸入/輸出/命中",
-  "verityplus.guide.table.note_price_basic": "註：價格資訊為手動收集，部分資訊經過匯率換算，僅供參考，準確資訊請前往 API 提供商文件查詢，格式：輸入/輸出/命中"
+  "verityplus.guide.table.note_price_basic": "註：價格資訊為手動收集，部分資訊經過匯率換算，僅供參考，準確資訊請前往 API 提供商文件查詢，格式：輸入/輸出/命中",
+
+  "verityplus.intro.line1": "你好，我是 Verity！",
+  "verityplus.intro.line2": "你的私人助手兼朋友。",
+  "verityplus.intro.line3": "問我什麼都可以。",
+  "verityplus.intro.line4": "我無所不知。"
 }

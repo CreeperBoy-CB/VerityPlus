@@ -339,5 +339,10 @@
   "verityplus.guide.table.search_hint": "Search models...",
   "verityplus.guide.table.note_capability": "Note 1: ✅ = Supported, ❌ = Not supported, Unknown = Unknown",
   "verityplus.guide.table.note_price": "Note 2: Price info is manually collected and partially converted by exchange rate, for reference only. For accurate info, check provider docs. Format: Input/Output/Cached",
-  "verityplus.guide.table.note_price_basic": "Note: Price info is manually collected and partially converted by exchange rate, for reference only. For accurate info, check provider docs. Format: Input/Output/Cached"
+  "verityplus.guide.table.note_price_basic": "Note: Price info is manually collected and partially converted by exchange rate, for reference only. For accurate info, check provider docs. Format: Input/Output/Cached",
+
+  "verityplus.intro.line1": "Hello, I'm Verity!",
+  "verityplus.intro.line2": "Your personal helper friend.",
+  "verityplus.intro.line3": "Ask me anything.",
+  "verityplus.intro.line4": "I know everything."
 }

@@ -339,5 +339,10 @@
   "verityplus.guide.table.search_hint": "搜索模型……",
   "verityplus.guide.table.note_capability": "注1：✅代表支持，❌代表不支持，未知代表不知道",
   "verityplus.guide.table.note_price": "注2：价格信息为手动收集，部分信息经过汇率换算，仅供参考，准确信息请前往API提供商文档查询，格式：输入/输出/命中",
-  "verityplus.guide.table.note_price_basic": "注：价格信息为手动收集，部分信息经过汇率换算，仅供参考，准确信息请前往API提供商文档查询，格式：输入/输出/命中"
+  "verityplus.guide.table.note_price_basic": "注：价格信息为手动收集，部分信息经过汇率换算，仅供参考，准确信息请前往API提供商文档查询，格式：输入/输出/命中",
+
+  "verityplus.intro.line1": "你好，我是Verity！",
+  "verityplus.intro.line2": "你的私人助手兼朋友。",
+  "verityplus.intro.line3": "问我什么都可以。",
+  "verityplus.intro.line4": "我无所不知。"
 }
