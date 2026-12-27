@@ -24,7 +24,11 @@ import dev.isxander.yacl3.gui.YACLScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.Mth;
 import net.minecraftforge.common.ForgeConfigSpec;
+
+import varmite.verity.client.VerityPreviewTexture;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -369,7 +373,12 @@ public final class VerityConfigScreenFactory {
         if (!VeritySpec.available("COLOR")) return;
         category.option(Option.<Integer>createBuilder()
                 .name(Lang.optionLabel("COLOR"))
-                .description(OptionDescription.of(Lang.optionDesc("COLOR")))
+                .description(OptionDescription.createBuilder()
+                        // 与 Verity 原界面一致：选中本项时左侧详情栏显示 Verity 的脸，
+                        // 贴图由 Verity 的 VerityPreviewTexture 按当前色相实时重着色
+                        .text(Lang.optionDesc("COLOR"))
+                        .image(VerityPreviewTexture.id(), 100, 100)
+                        .build())
                 .binding(binding("COLOR"))
                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
                         .range(0, 360)
@@ -378,10 +387,27 @@ public final class VerityConfigScreenFactory {
                 .build());
     }
 
-    /** 色相值的显示文案：0 是默认色，其余带上色块。 */
+    /**
+     * 色相值的显示文案，并顺带刷新左侧预览。
+     *
+     * <p>与 Verity 原界面的 {@code formatValue} 保持一致：
+     * <ul>
+     *   <li>每次格式化都把色相交给 {@link VerityPreviewTexture#applyHue(int)}，
+     *       拖动滑块时左侧的 Verity 脸会跟着变色；</li>
+     *   <li>0 显示默认颜色文案；</li>
+     *   <li>1~360 在数值前画两个用色相着色的全角实心块（{@code ██}，
+     *       即原版使用的 U+2588），两个字符紧挨着连成一个长方形；颜色由
+     *       {@link Mth#hsvToRgb} 按色相算出。</li>
+     * </ul>
+     */
     private static Component hueLabel(Integer value) {
-        if (value == null || value == 0) return Lang.text("config.color.default");
-        return Component.literal("\u25A0\u25A0 " + value);
+        int hue = value == null ? 0 : value;
+        VerityPreviewTexture.applyHue(hue);
+        if (hue == 0) return Lang.text("config.color.default");
+        // 360° 与 0° 同为红色，但 Mth.hsvToRgb(1.0f, 1, 1) 会算出 f = 6，
+        // 绿通道被钳到 255，显示成黄色；先对 360 取模绕回 0。
+        int rgb = Mth.hsvToRgb((hue % 360) / 360.0f, 1.0f, 1.0f);
+        return Component.literal("\u2588\u2588 " + hue).withStyle(Style.EMPTY.withColor(rgb));
     }
 
     // ============================================================
