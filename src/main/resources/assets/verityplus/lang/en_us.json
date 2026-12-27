@@ -344,5 +344,8 @@
   "verityplus.intro.line1": "Hello, I'm Verity!",
   "verityplus.intro.line2": "Your personal helper friend.",
   "verityplus.intro.line3": "Ask me anything.",
-  "verityplus.intro.line4": "I know everything."
+  "verityplus.intro.line4": "I know everything.",
+
+  "verityplus.title.author": "Mod by Varmite",
+  "verityplus.title.translator": "Addon by CreeperBoy_CB"
 }

@@ -1,6 +1,7 @@
 package com.cb2495.verityplus.client;
 
 import com.cb2495.verityplus.VerityPlus;
+import com.cb2495.verityplus.util.Lang;
 import com.cb2495.verityplus.util.Log;
 
 import net.minecraft.ChatFormatting;
@@ -11,6 +12,8 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentContents;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -49,10 +52,10 @@ public final class TitleButtonTranslator {
 
     /** 原文，用于认出那个按钮。 */
     private static final String EN_SIGNATURE = "Mod by Varmite";
-    /** 左半边的新文字：只剩作者署名。 */
-    private static final String ZH_AUTHOR = "制作 Varmite";
-    /** 右半边的新文字：汉化署名。 */
-    private static final String ZH_TRANSLATOR = "CB2495 汉化";
+    /** 左半边的新文字：只剩作者署名。键名不含 {@link Lang#PREFIX}。 */
+    private static final String AUTHOR_KEY = "title.author";
+    /** 右半边的新文字：汉化署名。键名不含 {@link Lang#PREFIX}。 */
+    private static final String TRANSLATOR_KEY = "title.translator";
 
     /** 汉化者的主页。 */
     private static final String TRANSLATOR_URL = "https://v.douyin.com/dPBYSn3elb0/";
@@ -138,10 +141,10 @@ public final class TitleButtonTranslator {
         boolean translatorPresent = false;
         for (GuiEventListener child : children) {
             if (!(child instanceof Button button)) continue;
-            String text = button.getMessage().getString();
-            if (EN_SIGNATURE.equals(text) || ZH_AUTHOR.equals(text)) {
+            Component message = button.getMessage();
+            if (EN_SIGNATURE.equals(message.getString()) || isOurKey(message, AUTHOR_KEY)) {
                 author = button;
-            } else if (ZH_TRANSLATOR.equals(text)) {
+            } else if (isOurKey(message, TRANSLATOR_KEY)) {
                 translatorPresent = true;
             }
         }
@@ -166,7 +169,7 @@ public final class TitleButtonTranslator {
         // （上一版就是这样，日志里一串 NoSuchFieldException: children。）
         if (!translatorPresent) {
             Button translator = Button.builder(
-                            Component.literal(ZH_TRANSLATOR).withStyle(ChatFormatting.BOLD),
+                            Lang.mutable(TRANSLATOR_KEY).withStyle(ChatFormatting.BOLD),
                             b -> openTranslatorLink(screen))
                     .bounds(fullX + halfWidth + GAP, author.getY(), halfWidth, author.getHeight())
                     .build();
@@ -177,19 +180,36 @@ public final class TitleButtonTranslator {
             changed++;
             if (!logged) {
                 logged = true;
-                Log.info("已把主界面的署名按钮拆成「" + ZH_AUTHOR + "」与「" + ZH_TRANSLATOR + "」");
+                Log.info("已把主界面的署名按钮拆成「" + Lang.textOrArgs(AUTHOR_KEY)
+                        + "」与「" + Lang.textOrArgs(TRANSLATOR_KEY) + "」");
             }
         }
 
         // 左半边：换文字、缩宽度。点击行为原样保留，不动它的回调。
-        if (!ZH_AUTHOR.equals(author.getMessage().getString())
+        if (!isOurKey(author.getMessage(), AUTHOR_KEY)
                 || author.getWidth() != halfWidth) {
-            author.setMessage(Component.literal(ZH_AUTHOR).withStyle(ChatFormatting.BOLD));
+            author.setMessage(Lang.mutable(AUTHOR_KEY).withStyle(ChatFormatting.BOLD));
             author.setWidth(halfWidth);
             changed++;
         }
 
         return changed;
+    }
+
+    /**
+     * 这个组件的文字是否正好来自本模组的一条翻译键。
+     *
+     * <p>按「键名」认，而不是按当前语言渲染出来的字符串认：玩家在游戏里
+     * 切换语言时，同一个按钮显示的文字会变，但键名不变，不会被误当成
+     * Verity 的原始按钮再拆一次，也不会重复创建右半边按钮。
+     *
+     * @param message 按钮当前的文字
+     * @param key     不含 {@link Lang#PREFIX} 的键
+     */
+    private static boolean isOurKey(Component message, String key) {
+        ComponentContents contents = message.getContents();
+        return contents instanceof TranslatableContents translatable
+                && (Lang.PREFIX + key).equals(translatable.getKey());
     }
 
     /**
