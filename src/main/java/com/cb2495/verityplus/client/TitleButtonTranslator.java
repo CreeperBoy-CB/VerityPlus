@@ -8,6 +8,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -56,6 +57,10 @@ public final class TitleButtonTranslator {
     private static final String AUTHOR_KEY = "title.author";
     /** 右半边的新文字：汉化署名。键名不含 {@link Lang#PREFIX}。 */
     private static final String TRANSLATOR_KEY = "title.translator";
+    /** 作者按钮的悬停提示：说明点击后会去哪里。 */
+    private static final String AUTHOR_TOOLTIP_KEY = "title.author.tooltip";
+    /** 汉化者按钮的悬停提示：说明点击后会去哪里。 */
+    private static final String TRANSLATOR_TOOLTIP_KEY = "title.translator.tooltip";
 
     /** 汉化者的主页。 */
     private static final String TRANSLATOR_URL = "https://v.douyin.com/dPBYSn3elb0/";
@@ -177,6 +182,7 @@ public final class TitleButtonTranslator {
                             Lang.mutable(TRANSLATOR_KEY).withStyle(ChatFormatting.BOLD),
                             b -> openTranslatorLink(screen))
                     .bounds(fullX + halfWidth + GAP, author.getY(), halfWidth, author.getHeight())
+                    .tooltip(Tooltip.create(Lang.text(TRANSLATOR_TOOLTIP_KEY)))
                     .build();
             if (!addWidget(screen, translator)) {
                 // 加不上就原样保留：宁可看到一根完整长度的英文按钮，也不要半个空的
@@ -195,6 +201,7 @@ public final class TitleButtonTranslator {
                 || author.getWidth() != halfWidth) {
             author.setMessage(Lang.mutable(AUTHOR_KEY).withStyle(ChatFormatting.BOLD));
             author.setWidth(halfWidth);
+            author.setTooltip(Tooltip.create(Lang.text(AUTHOR_TOOLTIP_KEY)));
             changed++;
         }
 

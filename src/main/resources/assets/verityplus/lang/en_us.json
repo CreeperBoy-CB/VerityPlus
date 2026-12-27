@@ -347,5 +347,7 @@
   "verityplus.intro.line4": "I know everything.",
 
   "verityplus.title.author": "Mod by Varmite",
-  "verityplus.title.translator": "Addon by CreeperBoy_CB"
+  "verityplus.title.translator": "Addon by CreeperBoy_CB",
+  "verityplus.title.author.tooltip": "Click here to open Varmite's YouTube channel",
+  "verityplus.title.translator.tooltip": "Click here to open CreeperBoy_CB's Douyin profile"
 }

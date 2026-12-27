@@ -347,5 +347,7 @@
   "verityplus.intro.line4": "我無所不知。",
 
   "verityplus.title.author": "作者 Varmite",
-  "verityplus.title.translator": "CreeperBoy_CB 拓展"
+  "verityplus.title.translator": "CreeperBoy_CB 拓展",
+  "verityplus.title.author.tooltip": "點擊此處跳轉到 Varmite 的 YouTube 頻道",
+  "verityplus.title.translator.tooltip": "點擊此處跳轉到 CreeperBoy_CB 的抖音主頁"
 }
