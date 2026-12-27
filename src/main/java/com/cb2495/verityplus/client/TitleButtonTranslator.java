@@ -42,8 +42,8 @@ import java.util.List;
  * {@code FormattedCharSequence} 分段画，<b>全程不调用 {@code getString()}</b>，
  * 所以包 {@code getString()} 那种做法在这里根本不生效，只能直接换掉组件的文字。
  *
- * <p><b>左半边只改文字和宽度</b>，点击行为完全不动，所以就算 Verity 哪天改了链接，
- * 作者那一半仍然正确。<b>右半边是我们自己 new 的按钮。</b>
+ * <p><b>左半边改文字、宽度与点击回调</b>：Verity 原来的回调是直接打开浏览器，
+ * 这里换成和右半边一致的确认页（地址取自 Verity 原按钮）。<b>右半边是我们自己 new 的按钮。</b>
  */
 @Mod.EventBusSubscriber(modid = VerityPlus.MODID, value = Dist.CLIENT)
 public final class TitleButtonTranslator {
@@ -59,6 +59,8 @@ public final class TitleButtonTranslator {
 
     /** 汉化者的主页。 */
     private static final String TRANSLATOR_URL = "https://v.douyin.com/dPBYSn3elb0/";
+    /** 作者的主页，与 Verity 原「Mod by Varmite」按钮打开的地址一致。 */
+    private static final String AUTHOR_URL = "https://www.youtube.com/@varmite";
 
     /** 两枚按钮之间的间隔。 */
     private static final int GAP = 4;
@@ -73,9 +75,12 @@ public final class TitleButtonTranslator {
     private static Integer originalWidth;
 
     private static boolean warned;
+    private static boolean clickWarned;
     private static boolean logged;
     /** 控件清单只在第一次扫描时打一次。 */
     private static boolean dumped;
+    /** 已经换过点击回调的作者按钮；弱引用，界面回收后自动清理。 */
+    private static final java.util.Map<Button, Boolean> AUTHOR_CLICK_PATCHED = new java.util.WeakHashMap<>();
 
     /**
      * 界面初始化完成后扫一遍它的子控件。
@@ -185,7 +190,7 @@ public final class TitleButtonTranslator {
             }
         }
 
-        // 左半边：换文字、缩宽度。点击行为原样保留，不动它的回调。
+        // 左半边：换文字、缩宽度。
         if (!isOurKey(author.getMessage(), AUTHOR_KEY)
                 || author.getWidth() != halfWidth) {
             author.setMessage(Lang.mutable(AUTHOR_KEY).withStyle(ChatFormatting.BOLD));
@@ -193,7 +198,42 @@ public final class TitleButtonTranslator {
             changed++;
         }
 
+        // 左半边的点击回调：Verity 原来直接打开浏览器，这里也换成确认页。
+        // 只换一次；界面重建时 Verity 会 new 新按钮，新按钮不在表里，会重新换。
+        if (!AUTHOR_CLICK_PATCHED.containsKey(author)) {
+            AUTHOR_CLICK_PATCHED.put(author, Boolean.TRUE);
+            if (setOnPress(author, b -> openAuthorLink(screen))) {
+                changed++;
+            }
+        }
+
         return changed;
+    }
+
+    /**
+     * 换掉按钮的点击回调。
+     *
+     * <p>{@code onPress} 是 {@code protected final} 字段，没有 setter，
+     * 所以用反射写入。字段名同样要兼容两套：开发环境是 {@code onPress}，
+     * 正式发行时是 SRG 名 {@code f_93717_}。{@code final} 对普通实例字段
+     * 在 {@code setAccessible(true)} 后可以写入。
+     *
+     * <p>换失败不致命：按钮仍按 Verity 原回调直接打开浏览器，只是少了确认页。
+     * 警告只打一次，避免每帧重试刷日志。
+     *
+     * @return 是否换成功
+     */
+    private static boolean setOnPress(Button button, Button.OnPress press) {
+        try {
+            field(Button.class, "onPress", "f_93717_").set(button, press);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            if (!clickWarned) {
+                clickWarned = true;
+                Log.warn("替换作者按钮点击回调失败: " + e);
+            }
+            return false;
+        }
     }
 
     /**
@@ -229,6 +269,18 @@ public final class TitleButtonTranslator {
      */
     private static void openTranslatorLink(Screen screen) {
         ConfirmLinkScreen.confirmLinkNow(TRANSLATOR_URL, screen, false);
+    }
+
+    /**
+     * 点「制作 Varmite」时先弹确认页，再打开作者的频道。
+     *
+     * <p>与 {@link #openTranslatorLink(Screen)} 用同一个确认页：按钮紧挨着主菜单
+     * 的常用按钮，误点会把浏览器拉到前台、游戏切后台，所以两边都先确认。
+     *
+     * @param screen 当前主界面
+     */
+    private static void openAuthorLink(Screen screen) {
+        ConfirmLinkScreen.confirmLinkNow(AUTHOR_URL, screen, false);
     }
 
     /**
@@ -278,22 +330,23 @@ public final class TitleButtonTranslator {
      */
     private static Object list(Screen screen, String official, String srg)
             throws ReflectiveOperationException {
-        Field field = field(official, srg);
+        Field field = field(Screen.class, official, srg);
         return field.get(screen);
     }
 
-    /** 取 {@link Screen} 的字段，两种命名都试，取到就缓存。 */
-    private static Field field(String official, String srg) throws NoSuchFieldException {
-        String cacheKey = official + "|" + srg;
+    /** 取指定类的字段，两种命名都试，取到就缓存。 */
+    private static Field field(Class<?> owner, String official, String srg)
+            throws NoSuchFieldException {
+        String cacheKey = owner.getName() + "|" + official + "|" + srg;
         Field cached = FIELDS.get(cacheKey);
         if (cached != null) return cached;
 
         Field field;
         try {
-            field = Screen.class.getDeclaredField(official);
+            field = owner.getDeclaredField(official);
         } catch (NoSuchFieldException notOfficial) {
             // 正式发行环境：只有 SRG 名
-            field = Screen.class.getDeclaredField(srg);
+            field = owner.getDeclaredField(srg);
         }
         field.setAccessible(true);
         FIELDS.put(cacheKey, field);
