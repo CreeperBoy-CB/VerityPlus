@@ -23,5 +23,24 @@
   "sounds.verity.intro_cinematic": "开场音乐",
   "sounds.verity.chase": "§l§4RUN",
   "sounds.verity.bone_break": "§4§lVERITY§r: 骨头折断",
-  "sounds.verity.edit": "音乐: My Gal"
+  "sounds.verity.edit": "音乐: My Gal",
+
+  "advancements.verity.root.title": "你好，我是 Verity",
+  "advancements.verity.root.description": "嘿↑，我是我，我是巴↘拉↗迪~",
+  "advancements.verity.talk.title": "与 Verity 对话",
+  "advancements.verity.talk.description": "介绍一下你自己？",
+  "advancements.verity.badday.title": "不好的一天",
+  "advancements.verity.badday.description": "Verity 今天好像有些奇怪",
+  "advancements.verity.karmachange.title": "情绪变化",
+  "advancements.verity.karmachange.description": "影响 Verity 的心情",
+  "advancements.verity.goodkarma.title": "友好的小助手",
+  "advancements.verity.goodkarma.description": "让 Verity 感到开心",
+  "advancements.verity.badkarma.title": "我也有感情",
+  "advancements.verity.badkarma.description": "让 Verity 生气",
+  "advancements.verity.playsound.title": "发出声响",
+  "advancements.verity.playsound.description": "让 Verity 发出些什么声音",
+  "advancements.verity.village.title": "别去东边",
+  "advancements.verity.village.description": "问 Verity 附近的村庄在哪里",
+  "advancements.verity.threedays.title": "Something is coming in 3 days",
+  "advancements.verity.threedays.description": "他为什么这么说？"
 }

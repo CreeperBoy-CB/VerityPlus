@@ -5,10 +5,10 @@
       "item": "verity:verity_item"
     },
     "title": {
-      "text": "与 Verity 对话"
+      "translate": "advancements.verity.talk.title"
     },
     "description": {
-      "text": "介绍一下你自己？"
+      "translate": "advancements.verity.talk.description"
     },
     "frame": "task",
     "show_toast": true,

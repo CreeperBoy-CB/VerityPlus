@@ -5,10 +5,10 @@
       "item": "minecraft:spider_eye"
     },
     "title": {
-      "text": "Something is coming in 3 days"
+      "translate": "advancements.verity.threedays.title"
     },
     "description": {
-      "text": "他为什么这么说？"
+      "translate": "advancements.verity.threedays.description"
     },
     "frame": "task",
     "show_toast": true,

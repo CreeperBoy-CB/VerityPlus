@@ -5,10 +5,10 @@
       "item": "minecraft:coal"
     },
     "title": {
-      "text": "不好的一天"
+      "translate": "advancements.verity.badday.title"
     },
     "description": {
-      "text": "Verity 今天好像有些奇怪"
+      "translate": "advancements.verity.badday.description"
     },
     "frame": "task",
     "show_toast": true,

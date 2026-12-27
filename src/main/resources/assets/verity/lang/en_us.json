@@ -1,0 +1,46 @@
+{
+  "item.verity.verity_item": "Verity™",
+  "item.verity.flashlight": "Flashlight",
+
+  "creativetab.verity.verity_tab": "Verity™",
+
+  "key.verity.push_to_talk": "Talk to Verity (Push to talk)",
+  "category.verity.keys": "Verity Mod",
+  "key.verity.cycle_mic": "Cycle Selected Mic",
+  "key.verity.toggle_ollama_progress": "Show/Hide Ollama Download Progress",
+
+  "entity.verity.box": "Box",
+  "entity.verity.verity": "Verity™",
+  "entity.verity.verity_demon": "§4§lVERITY",
+
+  "sounds.verity.box_click": "Box Click",
+  "sounds.verity.box_open": "Open Box",
+  "sounds.verity.box_verity_0": "Verity™ In Box",
+  "sounds.verity.box_verity_1": "Verity™ In Box",
+  "sounds.verity.box_verity_2": "Verity™ In Box",
+  "sounds.verity.intro": "Introduction",
+  "sounds.verity.impact": "Verity™ Impact",
+  "sounds.verity.intro_cinematic": "Intro Cinematic",
+  "sounds.verity.chase": "§l§4RUN",
+  "sounds.verity.bone_break": "Bones break",
+  "sounds.verity.edit": "Edit Disc",
+
+  "advancements.verity.root.title": "Hello, I'm Verity",
+  "advancements.verity.root.description": "Your minecraft helper friend.",
+  "advancements.verity.talk.title": "Talk to Verity",
+  "advancements.verity.talk.description": "Introduce yourself.",
+  "advancements.verity.badday.title": "Bad Day",
+  "advancements.verity.badday.description": "Verity seems weird today.",
+  "advancements.verity.karmachange.title": "Mood Change",
+  "advancements.verity.karmachange.description": "Influence Verity's mood.",
+  "advancements.verity.goodkarma.title": "Friendy Minecraft Helper",
+  "advancements.verity.goodkarma.description": "Make Verity happy.",
+  "advancements.verity.badkarma.title": "I have feelings too",
+  "advancements.verity.badkarma.description": "Make Verity mad.",
+  "advancements.verity.playsound.title": "Make a sound",
+  "advancements.verity.playsound.description": "Ask Verity to make a sound.",
+  "advancements.verity.village.title": "Don't go east",
+  "advancements.verity.village.description": "Ask Verity for the nearest village.",
+  "advancements.verity.threedays.title": "Something is coming in 3 days",
+  "advancements.verity.threedays.description": "What does he mean by that?"
+}

@@ -5,10 +5,10 @@
       "item": "minecraft:rotten_flesh"
     },
     "title": {
-      "text": "我也有感情"
+      "translate": "advancements.verity.badkarma.title"
     },
     "description": {
-      "text": "让 Verity 生气"
+      "translate": "advancements.verity.badkarma.description"
     },
     "frame": "task",
     "show_toast": true,

@@ -1,0 +1,46 @@
+{
+  "item.verity.verity_item": "Verity™",
+  "item.verity.flashlight": "手電筒",
+
+  "creativetab.verity.verity_tab": "Verity™",
+
+  "key.verity.push_to_talk": "與 Verity 對話（按住說話）",
+  "category.verity.keys": "Verity Mod",
+  "key.verity.cycle_mic": "切換麥克風裝置",
+  "key.verity.toggle_ollama_progress": "顯示/隱藏 Ollama 下載進度",
+
+  "entity.verity.box": "盒子",
+  "entity.verity.verity": "Verity™",
+  "entity.verity.verity_demon": "§4§lVERITY",
+
+  "sounds.verity.box_click": "盒子: 咔噠",
+  "sounds.verity.box_open": "盒子: 開啟",
+  "sounds.verity.box_verity_0": "Verity™: 有人嗎?",
+  "sounds.verity.box_verity_1": "Verity™: 撞擊盒子",
+  "sounds.verity.box_verity_2": "Verity™: 外面有人嗎？",
+  "sounds.verity.intro": "Verity™: 自我介紹",
+  "sounds.verity.impact": "Verity™: 撞擊",
+  "sounds.verity.intro_cinematic": "開場音樂",
+  "sounds.verity.chase": "§l§4RUN",
+  "sounds.verity.bone_break": "§4§lVERITY§r: 骨頭折斷",
+  "sounds.verity.edit": "音樂: My Gal",
+
+  "advancements.verity.root.title": "你好，我是Verity",
+  "advancements.verity.root.description": "你的遊戲小助手。",
+  "advancements.verity.talk.title": "與 Verity 對話",
+  "advancements.verity.talk.description": "介紹一下你自己？",
+  "advancements.verity.badday.title": "不好的一天",
+  "advancements.verity.badday.description": "Verity 今天好像有些奇怪",
+  "advancements.verity.karmachange.title": "情緒變化",
+  "advancements.verity.karmachange.description": "影響 Verity 的心情",
+  "advancements.verity.goodkarma.title": "友好的小助手",
+  "advancements.verity.goodkarma.description": "讓 Verity 感到開心",
+  "advancements.verity.badkarma.title": "我也有感情",
+  "advancements.verity.badkarma.description": "讓 Verity 生氣",
+  "advancements.verity.playsound.title": "發出聲響",
+  "advancements.verity.playsound.description": "讓 Verity 發出些什麼聲音",
+  "advancements.verity.village.title": "別去東邊",
+  "advancements.verity.village.description": "問 Verity 附近的村莊在哪裡",
+  "advancements.verity.threedays.title": "Something is coming in 3 days",
+  "advancements.verity.threedays.description": "他為什麼這麼說？"
+}

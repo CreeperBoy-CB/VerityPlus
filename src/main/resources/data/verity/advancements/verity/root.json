@@ -4,10 +4,10 @@
       "item": "verity:verity_item"
     },
     "title": {
-      "text": "你好，我是 Verity"
+      "translate": "advancements.verity.root.title"
     },
     "description": {
-      "text": "嘿↑，我是我，我是巴↘拉↗迪~"
+      "translate": "advancements.verity.root.description"
     },
     "background": "minecraft:textures/block/yellow_wool.png",
     "frame": "task",
