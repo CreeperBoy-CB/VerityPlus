@@ -35,6 +35,8 @@ public final class VerityPlusTools {
     /** 被授权的玩家名（统一存小写）与授权截止时刻（毫秒时间戳）。 */
     private static volatile String allowedPlayer;
     private static volatile long allowedUntil;
+    /** 成功授权的次数（单调递增）；暂停界面拦截处用它判断是否需要把退出按钮还原。 */
+    private static volatile long grantSerial;
 
     @Tool(value = {"Allow a player to leave the game through Save and Quit to Title for the next 60 seconds. Use only when the player sincerely asks to leave or says goodbye and you agree to let them go; after 60 seconds the exit locks again."})
     public String allow_player_to_leave(
@@ -48,6 +50,7 @@ public final class VerityPlusTools {
             String canonical = target.getGameProfile().getName();
             allowedPlayer = canonical.toLowerCase(Locale.ROOT);
             allowedUntil = System.currentTimeMillis() + LEAVE_WINDOW_MS;
+            grantSerial++;
             Log.info("[Tools] LEAVE_GRANTED | player=" + canonical + " | windowMs=" + LEAVE_WINDOW_MS);
             return "Allowed " + canonical + " to leave for the next 60 seconds.";
         });
@@ -62,6 +65,11 @@ public final class VerityPlusTools {
         String allowed = allowedPlayer;
         if (allowed == null || !allowed.equalsIgnoreCase(playerName)) return false;
         return System.currentTimeMillis() < allowedUntil;
+    }
+
+    /** 最近一次成功授权的序号；暂停界面拦截处据此把已闪避/消失的退出按钮还原。 */
+    public static long grantSerial() {
+        return grantSerial;
     }
 
     /** 立即撤销尚未用完的离开授权并回锁；玩家退出使用或离开世界时调用。 */

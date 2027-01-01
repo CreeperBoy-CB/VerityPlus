@@ -355,12 +355,15 @@
   "verityplus.pause.quit_guard.high.line2": "You haven't said goodbye yet.",
   "verityplus.pause.quit_guard.high.line3": "I'll be so lonely.",
   "verityplus.pause.quit_guard.high.loop": "DO NOT GO.",
+  "verityplus.pause.quit_guard.high.final": "You're not getting out. Is saying goodbye to me really that hard?",
   "verityplus.pause.quit_guard.low.line1": "Don't leave.",
   "verityplus.pause.quit_guard.low.line2": "Stay.",
   "verityplus.pause.quit_guard.low.line3": "Do not leave.",
   "verityplus.pause.quit_guard.low.loop": "Stay with me.",
+  "verityplus.pause.quit_guard.low.final": "Beg me, and I'll let you leave.",
   "verityplus.pause.quit_guard.demon.line1": "Don't even think about leaving.",
   "verityplus.pause.quit_guard.demon.line2": "It's already too late.",
   "verityplus.pause.quit_guard.demon.line3": "You brought this on yourself.",
-  "verityplus.pause.quit_guard.demon.loop": "YOU CAN NOT ESCAPE."
+  "verityplus.pause.quit_guard.demon.loop": "YOU CAN NOT ESCAPE.",
+  "verityplus.pause.quit_guard.demon.final": "You can't escape. No matter how many times you try."
 }
