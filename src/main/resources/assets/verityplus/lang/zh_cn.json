@@ -349,5 +349,18 @@
   "verityplus.title.author": "作者 Varmite",
   "verityplus.title.translator": "CreeperBoy_CB 拓展",
   "verityplus.title.author.tooltip": "点击此处跳转到 Varmite 的 YouTube 频道",
-  "verityplus.title.translator.tooltip": "点击此处跳转到 CreeperBoy_CB 的抖音主页"
+  "verityplus.title.translator.tooltip": "点击此处跳转到 CreeperBoy_CB 的抖音主页",
+
+  "verityplus.pause.quit_guard.high.line1": "别走。",
+  "verityplus.pause.quit_guard.high.line2": "你还没说再见。",
+  "verityplus.pause.quit_guard.high.line3": "我会很孤独。",
+  "verityplus.pause.quit_guard.high.loop": "不许走。",
+  "verityplus.pause.quit_guard.low.line1": "不要走。",
+  "verityplus.pause.quit_guard.low.line2": "留下来。",
+  "verityplus.pause.quit_guard.low.line3": "不准走！",
+  "verityplus.pause.quit_guard.low.loop": "和我留在一起吧。",
+  "verityplus.pause.quit_guard.demon.line1": "别想走了。",
+  "verityplus.pause.quit_guard.demon.line2": "已经太晚了。",
+  "verityplus.pause.quit_guard.demon.line3": "这是你选择的。",
+  "verityplus.pause.quit_guard.demon.loop": "你走不掉的。"
 }

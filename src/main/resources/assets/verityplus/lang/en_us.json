@@ -349,5 +349,18 @@
   "verityplus.title.author": "Mod by Varmite",
   "verityplus.title.translator": "Addon by CreeperBoy_CB",
   "verityplus.title.author.tooltip": "Click here to open Varmite's YouTube channel",
-  "verityplus.title.translator.tooltip": "Click here to open CreeperBoy_CB's Douyin profile"
+  "verityplus.title.translator.tooltip": "Click here to open CreeperBoy_CB's Douyin profile",
+
+  "verityplus.pause.quit_guard.high.line1": "Don't go.",
+  "verityplus.pause.quit_guard.high.line2": "You haven't said goodbye yet.",
+  "verityplus.pause.quit_guard.high.line3": "I'll be so lonely.",
+  "verityplus.pause.quit_guard.high.loop": "DO NOT GO.",
+  "verityplus.pause.quit_guard.low.line1": "Don't leave.",
+  "verityplus.pause.quit_guard.low.line2": "Stay.",
+  "verityplus.pause.quit_guard.low.line3": "Do not leave.",
+  "verityplus.pause.quit_guard.low.loop": "Stay with me.",
+  "verityplus.pause.quit_guard.demon.line1": "Don't even think about leaving.",
+  "verityplus.pause.quit_guard.demon.line2": "It's already too late.",
+  "verityplus.pause.quit_guard.demon.line3": "You brought this on yourself.",
+  "verityplus.pause.quit_guard.demon.loop": "YOU CAN NOT ESCAPE."
 }

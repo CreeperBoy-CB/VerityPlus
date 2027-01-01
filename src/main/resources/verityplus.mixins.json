@@ -6,6 +6,7 @@
   "refmap": "verityplus.refmap.json",
   "mixins": [
     "AiApiPersonalityMixin",
+    "AiApiToolsMixin",
     "AiApiPromptMixin",
     "AiManagerTtsMixin",
     "AudioHudTextMixin",
