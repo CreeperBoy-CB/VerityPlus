@@ -4,7 +4,7 @@ package com.cb2495.verityplus.prompt;
  * Verity 内置提示词里的「动态片段」——<b>只能从代码里拿，没法从 {@code verity.xml} 拿</b>的那几块。
  *
  * <h3>这些东西为什么必须由本模组自己留着</h3>
- * {@code verity.xml} 只是模板，其中 11 个占位符由
+ * {@code verity.xml} 只是模板，其中 12 个占位符由
  * {@code AiAPI.getSystemPrompt} 在运行时填成玩家自己的名字、好感度、世界状态……
  * 本模组接手提示词之后，填值这一半仍然由 Verity 完成，
  * 但有几块内容<b>本来就写在 Java 里，根本不在 xml 里</b>：
@@ -49,9 +49,10 @@ public final class VerityPromptChunks {
 
     /**
      * {@code AiAPI.getSystemPrompt} 里的 {@code antiAiRules}。
-     * <p>用途：把 {@code CUSTOM_PERSONALITY} 拆回「玩家自己写的备注」和「这段固定规则」，
-     * 这样 {@code RELATIONSHIP}/{@code CUSTOM_PERSONALITY} 两个占位符
-     * 就还是由 Verity 的真实逻辑产生，本模组不复制它的分支判断。
+     * <p>用途：在旧版（6.0.0）里把 {@code CUSTOM_PERSONALITY} 拆回
+     * 「玩家自己写的备注」和「这段固定规则」。6.1.0 起自定义人格并入
+     * {@code RELATIONSHIP}，{@code CUSTOM_PERSONALITY} 只承载反 AI 腔规则，
+     * 这段完整常量只在旧版本兜底时用到。
      * <p>注意：字节码里是<b>一个</b>字符串，末尾没有换行。
      * 反编译出来的那份把它拆成了两段（多一个 {@code LANGUAGE:}），那是反编译器的排版，
      * 以本常量为准。
@@ -80,7 +81,7 @@ public final class VerityPromptChunks {
     /** {@code antiAiRules} 的第一行。剥不掉整段时至少能砍到这里。 */
     public static final String ANTI_AI_RULES_HEADING = "CORE VOICE & IDENTITY DIRECTIVES:";
 
-    /** {@code CUSTOM_PERSONALITY} 里，玩家备注被加的前缀。 */
+    /** 6.0.0 的 {@code CUSTOM_PERSONALITY} 里，玩家备注被加的前缀；仅用于旧版兜底。 */
     public static final String CUSTOM_PERSONALITY_PREFIX = "ADDITIONAL PERSONALITY NOTE: ";
 
     /**

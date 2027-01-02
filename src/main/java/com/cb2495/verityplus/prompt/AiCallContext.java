@@ -42,4 +42,13 @@ public final class AiCallContext {
     public static String playerName() {
         return PLAYER_NAME.get();
     }
+
+    /**
+     * 清掉当前线程的上下文。
+     * <p>在 {@code AiAPI.ask} 返回时调用，避免工作线程继续持有旧的世界或玩家引用。
+     */
+    public static void clear() {
+        LEVEL.remove();
+        PLAYER_NAME.remove();
+    }
 }

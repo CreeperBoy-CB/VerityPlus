@@ -36,7 +36,8 @@ import java.util.regex.Pattern;
  * <b>XML 标签类</b>——剩下几个占位符在 {@code verity.xml} 里本来就是包在标签里的，
  * Verity 只替换标签之间的内容、标签本身留着，于是可以直接按标签取：
  * {@code <name>}、{@code <main_personality>}、{@code <main_personality_addition>}、
- * {@code <allowed_faces>}、{@code <date>}、{@code <current_karma>}、{@code <status>}。
+ * {@code <personality_traits>}、{@code <allowed_faces>}、{@code <date>}、
+ * {@code <current_karma>}、{@code <status>}。
  * <p>一开始想按「形如 {@code Karma: 7/20} 的文本」这种样式去猜，结果
  * {@code /20 (relationship health)} 在 {@code <karma_scale>} 里也出现，
  * 一猜就猜到了 {@code 0-20}。改用标签之后一次就对了——
@@ -72,8 +73,8 @@ public final class PromptAssembler {
 
     /** {@code verity.xml} 里那些会被 Verity 原地替换、标签留下来的锚点。 */
     private static final String[] ANCHORED = {
-            "name", "main_personality", "main_personality_addition", "allowed_faces",
-            "date", "current_karma", "status",
+            "name", "main_personality", "main_personality_addition", "personality_traits",
+            "allowed_faces", "date", "current_karma", "status",
     };
 
     /** {@code <allowed_faces>} 里合法内容的形状：小写、下划线、逗号、空格。 */
@@ -84,6 +85,10 @@ public final class PromptAssembler {
 
     /** {@code MESSAGE_LENGTH} 的默认值，与 {@code AiAPI} 硬填的一致。 */
     static final String DEFAULT_MESSAGE_LENGTH = "1-2 punchy spoken sentences only.";
+
+    /** 取不到 {@code <personality_traits>} 时退回 Verity 6.0.0 的默认文案。 */
+    private static final String DEFAULT_TRAITS =
+            "patient, calm, helpful, a little lonely, attached to the user.";
 
     /**
      * 拼一次并返回结果。<b>不抛异常</b>：任何环节出问题都退回 {@code builtin}。
@@ -115,7 +120,7 @@ public final class PromptAssembler {
     }
 
     /**
-     * 从成品提示词里还原出那 11 个占位符的值。
+     * 从成品提示词里还原出那 12 个占位符的值。
      *
      * @param builtin Verity 已经填好的提示词
      * @return 占位符 -> 值，顺序无所谓（逐个 replace）
@@ -151,6 +156,9 @@ public final class PromptAssembler {
 
         out.put("CUSTOM_PERSONALITY", extractCustomPersonality(tag(builtin, "main_personality_addition")));
 
+        String traits = tag(builtin, "personality_traits");
+        out.put("TRAITS", traits == null || traits.isBlank() ? DEFAULT_TRAITS : traits.strip());
+
         String faces = extractExpressions(tag(builtin, "allowed_faces"));
         if (faces.isEmpty()) {
             throw new IllegalStateException("allowed_faces not recognised; "
@@ -169,10 +177,14 @@ public final class PromptAssembler {
     }
 
     /**
-     * 从 {@code <main_personality_addition>} 里剥出玩家自己写的那段备注。
-     * <p>Verity 填的是 {@code "ADDITIONAL PERSONALITY NOTE: " + 备注 + "\n\n" + antiAiRules}。
+     * 从 {@code <main_personality_addition>} 里剥出玩家自己写的旧格式备注。
+     * <p>6.0.0 的填法是
+     * {@code "ADDITIONAL PERSONALITY NOTE: " + 备注 + "\n\n" + antiAiRules}。
      * 前缀和尾部规则都剥掉；尾部那条匹配不上时（Verity 改了措辞）
      * 退一步只砍到它的第一行标题——多留一段规则不致命，丢玩家的备注才致命。
+     * <p>6.1.0 起自定义人格已经并入 {@code RELATIONSHIP}，这个标签只填
+     * {@code antiAiRules}，因此正常情况下这里返回空串；保留旧前缀的剥离逻辑
+     * 作为旧版本兜底。
      *
      * @param raw 标签之间的内容；{@code null} 表示没有这个标签
      */

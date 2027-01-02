@@ -76,6 +76,27 @@ public class AiApiPromptMixin {
     }
 
     /**
+     * {@code AiAPI.ask} 正常返回时清掉本线程的上下文。
+     * <p>工作线程是复用的，不清会一直持有上一次请求的世界与玩家引用。
+     */
+    @Inject(
+            method = "ask("
+                    + "Lvarmite/verity/entity/verity/VerityEntity;"
+                    + "Lnet/minecraft/server/level/ServerPlayer;"
+                    + "Ljava/lang/String;"
+                    + "JFZLjava/lang/String;"
+                    + ")Ljava/lang/String;",
+            at = @At("RETURN"),
+            require = 0,
+            remap = false)
+    private static void verityplus$clearAskContext(VerityEntity verity, ServerPlayer player,
+                                                    String prompt, long currentDay, float currentKarma,
+                                                    boolean demonLoose, String worldContext,
+                                                    CallbackInfoReturnable<String> cir) {
+        AiCallContext.clear();
+    }
+
+    /**
      * 提示词出口：{@code AiAPI.getSystemPrompt}。
      * <p>拿到 Verity 已经填好全部占位符的成品，交给
      * {@link PromptOverride#buildSystemPrompt} 换成以 {@code verity.md} 为骨架的版本。

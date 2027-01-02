@@ -24,8 +24,10 @@ import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 /**
  * Verity 记忆文件管理。
@@ -216,8 +218,34 @@ public class VerityMemoryManager {
 
         memory.addProperty("messages_json", cleaned.toString());
         String pretty = new GsonBuilder().setPrettyPrinting().create().toJson(root);
-        Files.writeString(chatMemory, pretty, StandardCharsets.UTF_8);
+        writeAtomically(chatMemory, pretty);
         return removed;
+    }
+
+    /**
+     * 先写同目录临时文件，再整体改名覆盖聊天记忆。
+     * <p>与 Verity 6.1.0 的聊天记忆写入方式保持一致：直接截断原文件时，
+     * 进程被强制结束会留下半截 JSON；改名则要么是旧内容，要么是新内容。
+     * 临时文件用本模组自己的后缀，避免与 Verity 的 {@code .tmp} 撞名。
+     */
+    private static void writeAtomically(Path file, String content) throws IOException {
+        Path temp = file.resolveSibling(file.getFileName() + ".verityplus.tmp");
+        try {
+            Files.writeString(temp, content, StandardCharsets.UTF_8);
+            try {
+                Files.move(temp, file,
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                // 某些文件系统不支持原子改名，退回普通覆盖
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            try {
+                Files.deleteIfExists(temp);
+            } catch (IOException ignored) {
+                // 临时文件清不掉也不影响主流程
+            }
+        }
     }
 
     private static String deleteMemoryFiles(Path worldDir) throws IOException {
