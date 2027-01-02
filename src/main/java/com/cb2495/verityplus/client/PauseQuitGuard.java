@@ -62,7 +62,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *   <li><b>其余两种情况</b>：按钮不闪红也不抖动，而是沿远离鼠标的随机方向快速
  *       移动 70~150 像素（约 0.24 秒缓出），停在屏幕范围内。</li>
  * </ul>
- * 点击累计到各自的次数上限（情况 1 为 30 次、情况 2 为 20 次、情况 3 为 15 次）后，
+ * 点击累计到各自的次数上限（情况 1 为 12 次、情况 2 为 8 次、情况 3 为 5 次）后，
  * 按钮在当前所在位置直接消失，原位置改为永久显示最终文案（情况 1 黄字、情况 2 红字、
  * 情况 3 加粗红字并轻微抖动）。消失瞬间文案就出现；原地还会绘制一个红框、半透明
  * 红底的临时按钮：先用 0.2 秒变亮，随后立即碎裂成一批随机形状和大小的红色碎块，
@@ -119,7 +119,7 @@ public final class PauseQuitGuard {
     private static final long SHATTER_MS = GHOST_BRIGHTEN_MS;
 
     /** 三种情况各自点满多少次后按钮消失。下标 = 情况号（1/2/3）。 */
-    private static final int[] VANISH_CLICKS = {0, 30, 20, 15};
+    private static final int[] VANISH_CLICKS = {0, 12, 8, 5};
 
     /** 暂停界面的一次打开过程（同一个 Screen 实例，窗口缩放重建控件也保持计数）。 */
     private static final class Session {
