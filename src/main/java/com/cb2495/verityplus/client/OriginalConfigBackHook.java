@@ -101,7 +101,7 @@ public final class OriginalConfigBackHook {
         }
 
         /**
-         * @param keepTab 重建后要停回的标签页标题（如「常规」）；
+         * @param keepTab 重建后要停回的标签页标题（如「AI 设置」）；
          *                从某一页点进来时传它，玩家关掉后不会被弹回第一页
          */
         public HopScreen(Screen fallback, String keepTab) {

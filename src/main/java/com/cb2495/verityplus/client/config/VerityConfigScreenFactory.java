@@ -9,28 +9,30 @@ import com.cb2495.verityplus.util.Log;
 
 import dev.isxander.yacl3.api.ButtonOption;
 import dev.isxander.yacl3.api.ConfigCategory;
+import dev.isxander.yacl3.api.LabelOption;
 import dev.isxander.yacl3.api.Option;
 import dev.isxander.yacl3.api.OptionDescription;
 import dev.isxander.yacl3.api.OptionEventListener;
 import dev.isxander.yacl3.api.YetAnotherConfigLib;
+import dev.isxander.yacl3.api.controller.BooleanControllerBuilder;
 import dev.isxander.yacl3.api.controller.ControllerBuilder;
-import dev.isxander.yacl3.api.controller.DropdownStringControllerBuilder;
 import dev.isxander.yacl3.api.controller.EnumControllerBuilder;
 import dev.isxander.yacl3.api.controller.IntegerFieldControllerBuilder;
 import dev.isxander.yacl3.api.controller.IntegerSliderControllerBuilder;
 import dev.isxander.yacl3.api.controller.StringControllerBuilder;
-import dev.isxander.yacl3.api.controller.TickBoxControllerBuilder;
+import dev.isxander.yacl3.api.utils.OptionUtils;
 import dev.isxander.yacl3.gui.YACLScreen;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.Mth;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 import varmite.verity.client.VerityPreviewTexture;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -38,10 +40,12 @@ import java.util.function.Supplier;
 
 /**
  * 用中文重建 Verity 的配置界面，交给 YACL 渲染。
- * <p><b>结构严格照 Verity 原界面：</b>六个标签页
- * （常规 / AI 设置 / 语音设置 / 语音识别 / 个性化 / 高级），每个标签页里的选项、
- * 顺序、控件类型都与 {@code VerityConfigUI} 一致。译文取自
- * {@code hardcode_ts.txt} 中 {@code VerityConfigUI.java} 那段对照表，不自行改写。
+ * <p><b>结构照 Verity 6.1.0 原界面：</b>四个标签页
+ * （角色 / AI 设置 / 语音 / 世界），每个标签页里的选项、顺序、分组和
+ * 条件显示都与 {@code VerityConfigUI} 对齐。
+ * <p><b>我们自己的入口：</b>「配置引导」放在 AI 设置页 Provider 组的最后，
+ * 「原版配置界面」放在「高级」分组的 Developer Mode 上方；
+ * 不再提供打开 VerityPlus 自己配置界面的按钮。
  * <p><b>为什么仍然用 YACL：</b>之前卡住的从来不是 YACL 本身，而是 Verity 把一串
  * 写死的英文字符串直接交给了它，界面建好之后文字已经复制进控件，事后替换
  * {@code config} 对象不会再被读取。这里反过来——文字从一开始就是中文。
@@ -52,6 +56,14 @@ import java.util.function.Supplier;
 public final class VerityConfigScreenFactory {
 
     private VerityConfigScreenFactory() {}
+
+    /**
+     * 当前配置界面对应的 YACL 配置对象。
+     * <p>条件显隐靠重建界面实现；重建前用 {@link OptionUtils} 把所有选项的
+     * 待生效值写回绑定，避免只应用了触发重建的那一项、其余尚未保存的输入丢失。
+     * 只在客户端渲染线程使用。
+     */
+    private static YetAnotherConfigLib currentConfig;
 
     // ============================================================
     // 构建
@@ -82,18 +94,18 @@ public final class VerityConfigScreenFactory {
         try {
             YetAnotherConfigLib.Builder builder = YetAnotherConfigLib.createBuilder()
                     .title(Lang.text("config.title"))
-                    .category(general(spec))
+                    .category(character())
                     .category(ai(previous))
-                    .category(voice())
-                    .category(speech())
-                    .category(personalisation())
-                    .category(advanced(previous));
+                    .category(voice(previous))
+                    .category(world(previous));
             // 点「完成」时由 YACL 调用：写盘后 Verity 自己会重载配置，无需重启
             builder.save(() -> VeritySpec.save(spec));
             if (keepTab != null) {
                 builder.screenInit(screen -> selectTab(screen, keepTab));
             }
-            return builder.build().generateScreen(previous);
+            YetAnotherConfigLib built = builder.build();
+            currentConfig = built;
+            return built.generateScreen(previous);
         } catch (RuntimeException | LinkageError e) {
             Log.error("构建中文配置界面失败，退回 Verity 原界面: " + e);
             return null;
@@ -107,7 +119,7 @@ public final class VerityConfigScreenFactory {
     /**
      * 读当前所在的标签页标题；读不到时返回 {@code null}。
      * <p>{@code TabManager#getCurrentTab()} 返回的是 {@code CategoryTab}，
-     * 它的 {@code getTabTitle()} 就是分组名（「常规」「AI 设置」……）。
+     * 它的 {@code getTabTitle()} 就是分组名（「角色」「AI 设置」……）。
      * <p>注意这里用的是 official 方法名，不是生产 jar 里看到的
      * {@code m_267695_}、{@code m_267600_} 这类 SRG 名：依赖经过
      * {@code fg.deobf} 重映射，开发环境下只有 official 名存在。
@@ -148,57 +160,18 @@ public final class VerityConfigScreenFactory {
     }
 
     // ============================================================
-    // 常规
+    // 角色
     // ============================================================
 
-    private static ConfigCategory general(ForgeConfigSpec spec) {
-        ConfigCategory.Builder category = ConfigCategory.createBuilder().name(Lang.text("config.tab.general"));
+    private static ConfigCategory character() {
+        ConfigCategory.Builder category = category("character");
 
-        tickBox(category, "CAN_CRASH");
-        tickBox(category, "PLAY_VIDEO");
-        tickBox(category, "REQUIRE_VERITY");
-        tickBox(category, "TRUE_DARKNESS");
-        tickBox(category, "KILL_ENTITIES");
-        tickBox(category, "KILL_WILDLIFE");
-        tickBox(category, "KILL_VILLAGERS");
-        tickBox(category, "IMMERSIVE_MODE");
-        // 原文用输入框（1~100），不是滑块
-        integerField(category, "DAY_COUNT", 1, 100);
-
-        // Verity 以后新增的开关自动出现在这里，不会被漏掉
-        for (Field field : VeritySpec.extraBooleans(spec, LISTED_BOOLEANS)) {
-            tickBox(category, field.getName());
-        }
-
-        // VerityPlus 自己的配置入口。放在最后一行：上面都是 Verity 的选项，
-        // 这一行属于本模组，混在中间会让人分不清它改的是谁的配置。
-        category.option(ButtonOption.createBuilder()
-                .name(Lang.text("config.entry.verityplus.label"))
-                .text(Lang.text("config.action.open"))
-                .description(OptionDescription.of(Lang.text("config.entry.verityplus.desc")))
-                .action((screen, option) -> openVerityPlusConfig())
-                .build());
+        header(category, "config.header.personality", "config.header.personality.desc");
+        string(category, "VERITY_CUSTOM_NAME");
+        string(category, "PERSONALITY");
+        header(category, "config.header.look", "config.header.look.desc");
+        huelPicker(category);
         return category.build();
-    }
-
-    /**
-     * 打开 VerityPlus 自己的配置界面。
-     * <p>关掉之后要回到<b>Verity 的配置界面</b>：玩家是从「常规」页点进来的，
-     * 关掉就掉回主菜单会让人以为走错了地方。
-     * <p>但落点不能直接用当前那个 YACL 实例：YACL 在关闭时会释放内部状态，
-     * 把旧实例重新 {@code setScreen} 回去只会得到一页空白（同 {@link #recreate}
-     * 的说明）。所以落点交给 {@link OriginalConfigBackHook.HopScreen}——
-     * 它在真正显示时现场重建一份新的 Verity 配置界面，并停回「常规」页。
-     */
-    private static void openVerityPlusConfig() {
-        Minecraft minecraft = Minecraft.getInstance();
-        // 标签页要在换界面之前读：换完就只剩新界面了
-        String keepTab = minecraft.screen instanceof YACLScreen current ? currentTab(current) : null;
-        Screen back = new OriginalConfigBackHook.HopScreen(null, keepTab);
-        Screen target = VerityPlusConfigScreen.create(back);
-        if (target != null) {
-            minecraft.setScreen(target);
-        }
     }
 
     // ============================================================
@@ -206,96 +179,166 @@ public final class VerityConfigScreenFactory {
     // ============================================================
 
     private static ConfigCategory ai(Screen previous) {
-        ConfigCategory.Builder category = ConfigCategory.createBuilder().name(Lang.text("config.tab.ai"));
+        ConfigCategory.Builder category = category("ai");
 
         boolean ollama = isEnum("AI_PROVIDER", "OLLAMA");
-        boolean customModel = ollama || VeritySpec.bool("USE_CUSTOM_AI_MODEL");
+        boolean online = !ollama;
+        boolean customModel = VeritySpec.bool("USE_CUSTOM_AI_MODEL");
+        boolean mistral = isEnum("AI_PROVIDER", "MISTRAL");
+        boolean hasServer = ollama || isEnum("AI_PROVIDER", "OPENAI");
 
-        // 换服务商要重建界面：下面几行的控件类型会跟着变
-        enumOption(category, "AI_PROVIDER", previous);
-        if (ollama) {
-            category.option(ButtonOption.createBuilder()
-                    .name(Lang.text("config.entry.ollama.label"))
-                    .text(Lang.text("config.action.open"))
-                    .description(OptionDescription.of(Lang.text("config.entry.ollama.desc")))
-                    .action((screen, option) -> openOllamaSetup(previous))
-                    .build());
+        note(category, online ? "config.note.online" : "config.note.ollama");
+        header(category, "config.header.provider", "config.header.provider.desc");
+        // 换服务商要重建界面：下面几行是否出现会跟着变
+        enumOptionChangingLayout(category, "AI_PROVIDER", previous);
+
+        category.option(ButtonOption.createBuilder()
+                .name(Lang.text("config.entry.ollama.label"))
+                .text(Lang.text("config.action.open"))
+                .description(OptionDescription.of(Lang.text("config.entry.ollama.desc")))
+                .action((screen, option) -> {
+                    applyPendingOptions();
+                    openOllamaSetup(previous);
+                })
+                .build());
+
+        if (online) {
+            string(category, "API_KEY");
         }
-        string(category, "API_KEY");
-        if (!ollama) {
-            // 勾选后重建界面：模型那一行要跟着换控件类型
+        // 只有非 Ollama 且未勾选自定义模型时才显示智能 / 快速预设
+        if (online && !customModel) {
+            enumOption(category, "AI_MODEL_PRESET");
+        }
+        if (online) {
+            // 勾选后重建界面：模型那一行和预设要跟着换
             tickBoxChangingLayout(category, "USE_CUSTOM_AI_MODEL", previous);
         }
-        if (ollama) {
-            ollamaModel(category);
-        } else if (customModel) {
-            // 非 Ollama 时这一项是「自定义 AI 模型」，说明也不同
-            string(category, "AI_MODEL", "custom_model");
-        } else {
-            enumOption(category, "AI_MODEL_PRESET", null);
+        if (ollama || customModel) {
+            modelNameField(category, ollama);
         }
-        tickBox(category, "AI_THINK");
+        // 引导配置：本模组提供的入口，放在 Provider 这一组的最后一个
+        guideEntry(category, previous);
 
-        // 引导配置：重新走一遍引导流程。放在最后一行，
-        // 因为它是本模组提供的入口，不是 Verity 自己的选项。
+        header(category, "config.header.advanced", "config.header.advanced.desc");
+        if (!mistral) {
+            tickBox(category, "AI_THINK");
+        }
+        if (hasServer) {
+            string(category, "AI_ENDPOINT");
+        }
+        // VerityPlus 的「原版配置界面」入口：放在 Advanced 分组的
+        // Developer Mode 上方，和 Verity 自己的选项区分开
+        originalEntry(category, previous);
+        tickBox(category, "DEV_MODE");
+        return category.build();
+    }
+
+    /**
+     * 模型名称。
+     * <p>Ollama 与非 Ollama 的自定义模型共用这一行（6.1.0 原界面已合并）；
+     * 当前是 Ollama 时在说明末尾列出本机已装模型，供玩家照抄。
+     */
+    private static void modelNameField(ConfigCategory.Builder category, boolean ollama) {
+        if (!VeritySpec.available("AI_MODEL")) return;
+        List<String> detected = ollama ? ollamaModels() : List.of();
+        Component desc = Lang.optionDesc("AI_MODEL");
+        if (!detected.isEmpty()) {
+            desc = Component.empty()
+                    .append(desc)
+                    .append(Component.literal("\n\n"))
+                    .append(Lang.text("config.ollama.detected"))
+                    .append(Component.literal("\n" + String.join("\n", detected)));
+        }
+        category.option(Option.<String>createBuilder()
+                .name(Lang.optionLabel("AI_MODEL"))
+                .description(OptionDescription.of(desc))
+                .binding(binding("AI_MODEL"))
+                .controller(StringControllerBuilder::create)
+                .build());
+    }
+
+    /** 「原版配置界面」入口：放在 Advanced 分组里、Developer Mode 上方。 */
+    private static void originalEntry(ConfigCategory.Builder category, Screen previous) {
+        category.option(ButtonOption.createBuilder()
+                .name(Lang.text("config.entry.original.label"))
+                .text(Lang.text("config.action.open"))
+                .description(OptionDescription.of(Lang.text("config.entry.original.desc")))
+                .action((screen, option) -> {
+                    applyPendingOptions();
+                    openOriginal(previous);
+                })
+                .build());
+    }
+
+    /** 「配置引导」入口：放在 AI 设置页 Provider 组的最后一行。 */
+    private static void guideEntry(ConfigCategory.Builder category, Screen previous) {
         category.option(ButtonOption.createBuilder()
                 .name(Lang.text("config.entry.guide.label"))
                 .text(Lang.text("config.action.open"))
                 .description(OptionDescription.of(Lang.text("config.entry.guide.desc")))
                 // 回到这里时重建一个新的配置界面：旧的 YACL 实例在关闭时
                 // 已释放内部状态，复用只会得到空白页
-                .action((screen, option) -> GuideScreen.openFrom(screen, () -> {
-                    Screen rebuilt = create(null);
-                    Minecraft.getInstance().setScreen(rebuilt);
-                }))
+                .action((screen, option) -> {
+                    applyPendingOptions();
+                    GuideScreen.openFrom(screen, () -> {
+                        Screen rebuilt = create(previous, aiTabTitle());
+                        if (rebuilt != null) {
+                            Minecraft.getInstance().setScreen(rebuilt);
+                        }
+                    });
+                })
                 .build());
-
-        return category.build();
     }
 
-    /** Ollama 模型：可手填，也可从本机已装模型里挑。 */
-    private static void ollamaModel(ConfigCategory.Builder category) {
-        if (!VeritySpec.available("AI_MODEL")) return;
-        List<String> detected = ollamaModels();
-        // 三段拼起来：没有模型时的提示 / 已检测到的列表 / 末尾那句通用说明。
-        // 用 translatable 而不是 literal，是为了让每段在各个语言下都能单独翻。
-        // 列表本身是模型名，不翻译，用 Component.literal 原样插在中间。
-        Component note;
-        if (detected.isEmpty()) {
-            note = Lang.text("config.ollama.none");
-        } else {
-            note = Component.empty()
-                    .append(Lang.text("config.ollama.detected"))
-                    .append(Component.literal("\n" + String.join("\n", detected)));
+    // ============================================================
+    // 语音
+    // ============================================================
+
+    private static ConfigCategory voice(Screen previous) {
+        ConfigCategory.Builder category = category("voice");
+
+        boolean speak = VeritySpec.bool("USE_TTS");
+        String ttsProvider = enumName("TTS_PROVIDER");
+        String sttProvider = enumName("STT_PROVIDER");
+        boolean groqSpeaks = speak && "GROQ".equals(ttsProvider);
+        boolean kokoroSpeaks = speak && "KOKORO".equals(ttsProvider);
+        boolean cartesiaSpeaks = speak && "CARTESIA".equals(ttsProvider);
+        boolean whisperListens = "WHISPER".equals(sttProvider);
+        boolean usesGroq = groqSpeaks || "GROQ".equals(sttProvider);
+
+        header(category, "config.header.speaking", "config.header.speaking.desc");
+        tickBoxChangingLayout(category, "USE_TTS", previous);
+        if (speak) {
+            enumOptionChangingLayout(category, "TTS_PROVIDER", previous);
         }
-        note = Component.empty()
-                .append(note)
-                .append(Component.literal("\n\n"))
-                .append(Lang.text("config.ollama.hint"));
-        category.option(Option.<String>createBuilder()
-                .name(Lang.optionLabel("OLLAMA_MODEL_PICKER"))
-                .description(OptionDescription.of(note))
-                .binding(binding("AI_MODEL"))
-                .controller(opt -> DropdownStringControllerBuilder.create(opt)
-                        .values(detected)
-                        .allowAnyValue(true)
-                        .allowEmptyValue(true))
-                .build());
-    }
+        if (groqSpeaks) {
+            voiceEnum(category);
+        }
+        if (kokoroSpeaks || cartesiaSpeaks) {
+            string(category, "ENDPOINT_VOICE");
+        }
+        if (cartesiaSpeaks) {
+            string(category, "TTS_API_KEY");
+            enumOption(category, "TTS_LANGUAGE");
+        }
 
-    // ============================================================
-    // 语音设置
-    // ============================================================
-
-    private static ConfigCategory voice() {
-        ConfigCategory.Builder category = ConfigCategory.createBuilder().name(Lang.text("config.tab.voice"));
-
-        tickBox(category, "USE_TTS");
-        enumOption(category, "TTS_PROVIDER", null);
-        voiceEnum(category);
-        string(category, "TTS_API_KEY");
-        enumOption(category, "TTS_LANGUAGE", null);
-        string(category, "ENDPOINT_VOICE");
+        header(category, "config.header.listening", "config.header.listening.desc");
+        enumOptionChangingLayout(category, "STT_PROVIDER", previous);
+        if (usesGroq) {
+            header(category, "config.header.groq_key", "config.header.groq_key.desc");
+            string(category, "GROQ_KEY");
+        }
+        if (kokoroSpeaks || whisperListens) {
+            header(category, "config.header.custom_servers", "config.header.custom_servers.desc");
+            if (kokoroSpeaks) {
+                string(category, "TTS_ENDPOINT");
+                string(category, "KOKORO_MODEL");
+            }
+            if (whisperListens) {
+                string(category, "STT_ENDPOINT");
+                string(category, "STT_MODEL");
+            }
+        }
         return category.build();
     }
 
@@ -343,31 +386,6 @@ public final class VerityConfigScreenFactory {
         return constants[0];
     }
 
-    // ============================================================
-    // 语音识别
-    // ============================================================
-
-    private static ConfigCategory speech() {
-        ConfigCategory.Builder category = ConfigCategory.createBuilder().name(Lang.text("config.tab.speech"));
-        enumOption(category, "STT_PROVIDER", null);
-        string(category, "GROQ_KEY");
-        // 原版还有这一项，之前的界面漏了；只有本地/Whisper 那类自建服务才用得上
-        string(category, "STT_MODEL");
-        return category.build();
-    }
-
-    // ============================================================
-    // 个性化
-    // ============================================================
-
-    private static ConfigCategory personalisation() {
-        ConfigCategory.Builder category = ConfigCategory.createBuilder().name(Lang.text("config.tab.personalisation"));
-        huelPicker(category);
-        string(category, "VERITY_CUSTOM_NAME");
-        string(category, "PERSONALITY");
-        return category.build();
-    }
-
     /** 自定义颜色：0 表示原始颜色，1~360 是色相偏移。 */
     private static void huelPicker(ConfigCategory.Builder category) {
         if (!VeritySpec.available("COLOR")) return;
@@ -411,22 +429,29 @@ public final class VerityConfigScreenFactory {
     }
 
     // ============================================================
-    // 高级
+    // 世界
     // ============================================================
 
-    private static ConfigCategory advanced(Screen previous) {
-        ConfigCategory.Builder category = ConfigCategory.createBuilder().name(Lang.text("config.tab.advanced"));
-        tickBox(category, "DEV_MODE");
-        string(category, "AI_ENDPOINT");
-        string(category, "TTS_ENDPOINT");
-        string(category, "STT_ENDPOINT");
-        string(category, "KOKORO_MODEL");
-        category.option(ButtonOption.createBuilder()
-                .name(Lang.text("config.entry.original.label"))
-                .text(Lang.text("config.action.open"))
-                .description(OptionDescription.of(Lang.text("config.entry.original.desc")))
-                .action((screen, option) -> openOriginal(previous))
-                .build());
+    private static ConfigCategory world(Screen previous) {
+        ConfigCategory.Builder category = category("world");
+
+        header(category, "config.header.story", "config.header.story.desc");
+        // 原文用输入框（1~100），不是滑块
+        integerField(category, "DAY_COUNT", 1, 100);
+        tickBox(category, "CAN_CRASH");
+        tickBox(category, "REQUIRE_VERITY");
+
+        header(category, "config.header.mobs", "config.header.mobs.desc");
+        tickBoxChangingLayout(category, "KILL_ENTITIES", previous);
+        if (VeritySpec.bool("KILL_ENTITIES")) {
+            tickBox(category, "KILL_WILDLIFE");
+            tickBox(category, "KILL_VILLAGERS");
+        }
+
+        header(category, "config.header.atmosphere", "config.header.atmosphere.desc");
+        tickBox(category, "TRUE_DARKNESS");
+        tickBox(category, "IMMERSIVE_MODE");
+        tickBox(category, "PLAY_VIDEO");
         return category.build();
     }
 
@@ -440,7 +465,8 @@ public final class VerityConfigScreenFactory {
     private static void openOriginal(Screen previous) {
         Screen original = originalScreen(null);
         if (original == null) return;
-        var hop = new OriginalConfigBackHook.HopScreen(previous);
+        // 入口在 AI 设置页的 Advanced 组里，关掉原版界面后回到这一页
+        var hop = new OriginalConfigBackHook.HopScreen(previous, aiTabTitle());
         // 改不动就照原样显示：玩家关掉后会回主菜单，只是绕远，不会卡死
         OriginalConfigBackHook.redirectClose(original, hop);
         Minecraft.getInstance().setScreen(original);
@@ -468,28 +494,47 @@ public final class VerityConfigScreenFactory {
     // 选项构造
     // ============================================================
 
-    /**
-     * 已单独列过的布尔项。
-     * <p>其余布尔项由 {@link VeritySpec#extraBooleans} 自动补到「常规」里。
-     */
-    private static final List<String> LISTED_BOOLEANS = List.of(
-            "CAN_CRASH", "PLAY_VIDEO", "REQUIRE_VERITY", "TRUE_DARKNESS",
-            "KILL_ENTITIES", "KILL_WILDLIFE", "KILL_VILLAGERS", "IMMERSIVE_MODE",
-            "USE_CUSTOM_AI_MODEL", "AI_THINK", "USE_TTS", "DEV_MODE");
+    /** 标签页；名字与 tooltip 的键是 config.tab.&lt;name&gt; / config.tab.&lt;name&gt;.tooltip。 */
+    private static ConfigCategory.Builder category(String name) {
+        String base = "config.tab." + name;
+        return ConfigCategory.createBuilder()
+                .name(Lang.text(base))
+                .tooltip(Lang.text(base + ".tooltip"));
+    }
 
-    /** 布尔项 -> 勾选框。 */
+    /** 分组标题：黄色加粗标题 + 两个空格 + 灰色说明，与 Verity 6.1.0 一致。 */
+    private static void header(ConfigCategory.Builder category, String labelKey, String descKey) {
+        MutableComponent line = Lang.text(labelKey).copy()
+                .withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD);
+        line.append(Component.literal("  ").withStyle(ChatFormatting.GRAY));
+        line.append(Lang.text(descKey).copy().withStyle(ChatFormatting.GRAY));
+        category.option(LabelOption.create(line));
+    }
+
+    /** 灰色提示文字，与 Verity 6.1.0 的 note 一致。 */
+    private static void note(ConfigCategory.Builder category, String key) {
+        category.option(LabelOption.create(Lang.text(key).copy().withStyle(ChatFormatting.GRAY)));
+    }
+
+    /** 枚举配置项的当前常量名；取不到时返回空串。 */
+    private static String enumName(String name) {
+        Object value = VeritySpec.get(name);
+        return value instanceof Enum<?> e ? e.name() : "";
+    }
+
+    /** 布尔项 -> on/off 开关。 */
     private static void tickBox(ConfigCategory.Builder category, String name) {
         if (!VeritySpec.available(name)) return;
         category.option(Option.<Boolean>createBuilder()
                 .name(label(name))
                 .description(OptionDescription.of(hint(name)))
                 .binding(binding(name))
-                .controller(TickBoxControllerBuilder::create)
+                .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
                 .build());
     }
 
     /**
-     * 布尔项 -> 勾选框，状态真的变了就重建整个界面。
+     * 布尔项 -> on/off 开关，状态真的变了就重建整个界面。
      * <p>只给「这一项决定了后面还有哪些行」的开关用。
      */
     private static void tickBoxChangingLayout(ConfigCategory.Builder category, String name, Screen previous) {
@@ -498,7 +543,7 @@ public final class VerityConfigScreenFactory {
                 .name(label(name))
                 .description(OptionDescription.of(hint(name)))
                 .binding(binding(name))
-                .controller(TickBoxControllerBuilder::create)
+                .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
                 .addListener((option, event) -> {
                     if (event == OptionEventListener.Event.STATE_CHANGE) {
                         commitThenRecreate(option, previous);
@@ -518,25 +563,6 @@ public final class VerityConfigScreenFactory {
                 .build());
     }
 
-    /**
-     * 字符串项 -> 输入框，标题与说明改用<b>另一组</b>翻译键。
-     * <p>同一个配置项在不同情况下叫法不同：{@code AI_MODEL} 选 Ollama 时是
-     * 「Ollama 模型」，选了别的服务商并开启自定义模型时是「自定义 AI 模型」。
-     * 所以调用方传进来的是<b>键后缀</b>（如 {@code "custom_model"}），
-     * 拼成 {@code verityplus.option.custom_model.label} / {@code .desc}。
-     *
-     * @param keySuffix 键后缀，不是文案本身——文案在 lang 文件里
-     */
-    private static void string(ConfigCategory.Builder category, String name, String keySuffix) {
-        if (!VeritySpec.available(name)) return;
-        category.option(Option.<String>createBuilder()
-                .name(Lang.text("option." + keySuffix + ".label"))
-                .description(OptionDescription.of(Lang.text("option." + keySuffix + ".desc")))
-                .binding(binding(name))
-                .controller(StringControllerBuilder::create)
-                .build());
-    }
-
     /** 整数项 -> 数字输入框（原文的「敌对天数阈值」就是这个控件）。 */
     private static void integerField(ConfigCategory.Builder category, String name, int min, int max) {
         if (!VeritySpec.available(name)) return;
@@ -549,28 +575,38 @@ public final class VerityConfigScreenFactory {
     }
 
     /** 枚举项 -> 循环切换按钮，显示中文名，存回去的仍是原枚举常量。 */
-    private static void enumOption(ConfigCategory.Builder category, String name, Screen previous) {
-        if (!VeritySpec.available(name)) return;
+    private static void enumOption(ConfigCategory.Builder category, String name) {
+        Option.Builder<Object> builder = enumOptionBuilder(name);
+        if (builder != null) {
+            category.option(builder.build());
+        }
+    }
+
+    /** 枚举项 -> 循环切换按钮；状态真的变了就重建整个界面。 */
+    private static void enumOptionChangingLayout(ConfigCategory.Builder category, String name, Screen previous) {
+        Option.Builder<Object> builder = enumOptionBuilder(name);
+        if (builder == null) return;
+        builder.addListener((option, event) -> {
+            if (event == OptionEventListener.Event.STATE_CHANGE) {
+                commitThenRecreate(option, previous);
+            }
+        });
+        category.option(builder.build());
+    }
+
+    private static Option.Builder<Object> enumOptionBuilder(String name) {
+        if (!VeritySpec.available(name)) return null;
         Object current = VeritySpec.get(name);
-        if (!(current instanceof Enum<?> currentEnum)) return;
+        if (!(current instanceof Enum<?> currentEnum)) return null;
         // 没有任何可选值的枚举会变成一个点不动的按钮
         Enum<?>[] constants = currentEnum.getDeclaringClass().getEnumConstants();
-        if (constants == null || constants.length == 0) return;
+        if (constants == null || constants.length == 0) return null;
 
-        Option.Builder<Object> builder = Option.<Object>createBuilder()
+        return Option.<Object>createBuilder()
                 .name(label(name))
                 .description(OptionDescription.of(hint(name)))
                 .binding(enumBinding(name, current))
                 .controller(opt -> enumController(opt, currentEnum, name));
-        if (previous != null) {
-            // 这一项决定了后面显示哪些行：改了就把界面整个重建一遍
-            builder.addListener((option, event) -> {
-                if (event == OptionEventListener.Event.STATE_CHANGE) {
-                    commitThenRecreate(option, previous);
-                }
-            });
-        }
-        category.option(builder.build());
     }
 
     /**
@@ -680,7 +716,30 @@ public final class VerityConfigScreenFactory {
         } catch (RuntimeException e) {
             Log.warn("应用选项 " + option.name().getString() + " 时出错: " + e);
         }
+        applyPendingOptions();
         recreate(previous);
+    }
+
+    /**
+     * 把当前界面所有选项的待生效值写回绑定。
+     * <p>条件显隐靠重建实现；重建或跳到别的界面前，如果只应用触发事件的那一项，
+     * 其它已经改动但还没点「完成」的输入会丢。按钮类、标题类选项没有绑定，跳过。
+     */
+    private static void applyPendingOptions() {
+        YetAnotherConfigLib config = currentConfig;
+        if (config == null) return;
+        try {
+            OptionUtils.forEachOptions(config, option -> {
+                if (option instanceof ButtonOption || option instanceof LabelOption) return;
+                try {
+                    option.applyValue();
+                } catch (RuntimeException ignored) {
+                    // 单个选项应用失败不应影响其它输入写回
+                }
+            });
+        } catch (RuntimeException e) {
+            Log.warn("应用配置界面待生效选项失败: " + e);
+        }
     }
 
     /**
@@ -715,7 +774,8 @@ public final class VerityConfigScreenFactory {
      * Verity 没装时 {@code create} 返回 null，此时退回原版界面。
      */
     private static void openOllamaSetup(Screen previous) {
-        Screen target = OllamaSetupScreenZh.create(previous);
+        // 关闭后回到 AI 设置页：与 Verity 6.1.0 原界面的返回行为一致
+        Screen target = OllamaSetupScreenZh.create(() -> create(previous, aiTabTitle()));
         if (target != null) {
             Minecraft.getInstance().setScreen(target);
             return;
@@ -723,11 +783,17 @@ public final class VerityConfigScreenFactory {
         try {
             Class<?> screenClass = Class.forName("varmite.verity.client.gui.OllamaSetupScreen");
             var constructor = screenClass.getConstructor(Supplier.class);
-            Screen fallback = (Screen) constructor.newInstance((Supplier<Screen>) () -> create(previous));
+            Screen fallback = (Screen) constructor.newInstance(
+                    (Supplier<Screen>) () -> create(previous, aiTabTitle()));
             Minecraft.getInstance().setScreen(fallback);
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.warn("打不开本地 AI 设置界面: " + e);
         }
+    }
+
+    /** AI 设置页的标题文字，与 {@code config.tab.ai} 的译文一致。 */
+    private static String aiTabTitle() {
+        return Lang.text("config.tab.ai").getString();
     }
 
     /**
@@ -754,7 +820,7 @@ public final class VerityConfigScreenFactory {
             }
             return names;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            // Ollama 管理类不在（Verity 版本不同）：下拉框退化成普通输入框
+            // Ollama 管理类不在（Verity 版本不同）：说明里就不列已装模型
             return List.of();
         }
     }
@@ -802,20 +868,21 @@ public final class VerityConfigScreenFactory {
      * 枚举项的显示名。
      *
      * <h3>哪些翻译、哪些不翻</h3>
-     * 厂商名与产品名（{@code Gemini}、{@code Groq}、{@code OpenAI}、{@code Kokoro}）
-     * 是<b>专有名词</b>，在各语言下写法都一样，所以直接返回常量名，不进 lang。
-     * 只有需要译的东西才查键：
+     * 显示名以 Verity 6.1.0 原界面的规则为准，译文放在 lang 的
+     * {@code enum.<字段>.<常量>} 键里（厂商名在各语言下写法相同，但也照常登记）：
      * <ul>
+     *   <li>{@code OPENAI} → {@code OpenAI / compatible}</li>
      *   <li>{@code OLLAMA} → {@code Ollama（本地）}——「（本地）」要译</li>
      *   <li>{@code SMART} / {@code FAST} → {@code 智能} / {@code 快速}</li>
-     *   <li>{@code NATIVE} → {@code 系统原生} / {@code 本地（离线）}</li>
+     *   <li>TTS 的 {@code NATIVE} → {@code 系统}；TTS 的 {@code LOCAL} /
+     *       STT 的 {@code NATIVE} → {@code 内置}</li>
      *   <li>{@code English} / {@code German} → {@code 英语} / {@code 德语}</li>
      * </ul>
      *
      * <h3>缺键时怎么办</h3>
      * 不走 {@code Component.translatable} 的「显示键名」行为，而是
-     * <b>先查 lang 里有没有这个键</b>，没有就直接用常量名。这样 Verity
-     * 以后新增了枚举常量，界面上显示的是它自己的名字，而不是
+     * <b>先查 lang 里有没有这个键</b>，没有就按 Verity 的规则把常量名首字母大写。
+     * 这样 Verity 以后新增了枚举常量，界面上显示的是它自己的名字，而不是
      * {@code verityplus.enum.AI_PROVIDER.NEWONE} 这种怪东西。
      *
      * @param key  配置字段名，如 {@code "AI_PROVIDER"}
@@ -830,7 +897,9 @@ public final class VerityConfigScreenFactory {
         if (hasTranslation(Lang.PREFIX + langKey)) {
             return Lang.text(langKey);
         }
-        return Component.literal(name);
+        return Component.literal(name.isEmpty()
+                ? name
+                : Character.toUpperCase(name.charAt(0)) + name.substring(1).toLowerCase(Locale.ROOT));
     }
 
     /**

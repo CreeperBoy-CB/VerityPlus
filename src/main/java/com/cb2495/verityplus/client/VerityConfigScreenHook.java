@@ -10,10 +10,15 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.forgespi.language.IModInfo;
 import net.minecraftforge.fml.ModContainer;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 接管 Verity 在「§Mods」列表里的 Config 按钮。
@@ -184,6 +189,7 @@ public final class VerityConfigScreenHook {
             // Mods 列表每次打开都补一次：那个 Map 写入只是 put，重复写同一个工厂无副作用
             if (event.getScreen() instanceof net.minecraftforge.client.gui.ModListScreen) {
                 reinstallIfNeeded();
+                pinVerityPlusUnderVerity(event.getScreen());
             }
         }
     }
@@ -207,5 +213,72 @@ public final class VerityConfigScreenHook {
         } catch (RuntimeException | LinkageError e) {
             Log.warn("重新接管 Verity 配置界面失败: " + e);
         }
+    }
+
+    /**
+     * 让 Forge Mods 列表的「默认排序」里 Verity Plus 紧跟在 Verity 后面。
+     *
+     * <p>Forge 的默认排序（{@code SortType.NORMAL}）不按名字排，而是保持 FML
+     * 拓扑排序后的原顺序；只靠 {@code mods.toml} 的 {@code ordering = "AFTER"}
+     * 只能保证本模组在 Verity 之后加载，中间仍会夹着与两者无关的模组。
+     * 这里在 Mods 界面初始化完成后，把界面自己保存的 {@code mods} 与
+     * {@code unsortedMods} 两份列表都调整一下——只动默认顺序，玩家点
+     * A-Z / Z-A 仍由 Forge 按名字重排。搜索时 Forge 会基于 {@code unsortedMods}
+     * 重新筛选，所以那份也要一起调整，否则输入一次搜索就回到原顺序。
+     *
+     * <p>字段来自 Forge 47.x 的 {@code ModListScreen}；取不到或没有同时装两个
+     * 模组时静默放弃，不影响 Mods 界面正常使用。
+     */
+    private static void pinVerityPlusUnderVerity(Screen screen) {
+        try {
+            Field modsField = screen.getClass().getDeclaredField("mods");
+            Field unsortedField = screen.getClass().getDeclaredField("unsortedMods");
+            modsField.setAccessible(true);
+            unsortedField.setAccessible(true);
+            List<IModInfo> mods = castInfos(modsField.get(screen));
+            List<IModInfo> unsorted = castInfos(unsortedField.get(screen));
+            List<IModInfo> pinnedMods = pinOrder(mods);
+            List<IModInfo> pinnedUnsorted = pinOrder(unsorted);
+            if (pinnedMods != null) modsField.set(screen, pinnedMods);
+            if (pinnedUnsorted != null) unsortedField.set(screen, pinnedUnsorted);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Log.warn("调整 Forge Mods 列表顺序失败（不影响使用）: " + e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<IModInfo> castInfos(Object value) {
+        return (List<IModInfo>) value;
+    }
+
+    /**
+     * 把 Verity Plus 移到 Verity 后面一位；已经相邻或缺少任一者时返回 {@code null}，
+     * 表示不需要改动。
+     */
+    private static List<IModInfo> pinOrder(List<IModInfo> source) {
+        int verityAt = -1;
+        int plusAt = -1;
+        for (int i = 0; i < source.size(); i++) {
+            String id = source.get(i).getModId();
+            if ("verity".equals(id)) {
+                verityAt = i;
+            } else if (VerityPlus.MODID.equals(id)) {
+                plusAt = i;
+            }
+        }
+        if (verityAt < 0 || plusAt < 0 || plusAt == verityAt + 1) return null;
+
+        List<IModInfo> result = new ArrayList<>(source);
+        IModInfo plus = result.remove(plusAt);
+        int target = -1;
+        for (int i = 0; i < result.size(); i++) {
+            if ("verity".equals(result.get(i).getModId())) {
+                target = i;
+                break;
+            }
+        }
+        if (target < 0) return null;
+        result.add(target + 1, plus);
+        return result;
     }
 }

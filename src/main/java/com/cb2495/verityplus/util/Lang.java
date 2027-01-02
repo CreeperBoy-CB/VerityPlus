@@ -28,7 +28,7 @@ import net.minecraft.network.chat.MutableComponent;
  * </pre>
  * 例如：
  * <ul>
- *   <li>{@code verityplus.config.tab.general} —— 配置页的「常规」标签</li>
+ *   <li>{@code verityplus.config.tab.character} —— 配置页的「角色」标签</li>
  *   <li>{@code verityplus.option.CAN_CRASH.label} —— 选项名</li>
  *   <li>{@code verityplus.option.CAN_CRASH.desc} —— 选项说明</li>
  * </ul>
@@ -45,7 +45,7 @@ public final class Lang {
     /**
      * 按完整键拿一个可翻译组件。
      *
-     * @param key 不含前缀的键，例如 {@code "config.tab.general"}
+     * @param key 不含前缀的键，例如 {@code "config.tab.character"}
      * @return 可翻译组件；调用方直接用它当 {@code Component}
      */
     public static Component text(String key) {

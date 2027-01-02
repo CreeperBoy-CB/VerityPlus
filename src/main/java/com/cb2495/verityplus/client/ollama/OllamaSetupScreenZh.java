@@ -122,13 +122,24 @@ public final class OllamaSetupScreenZh extends Screen {
      * @return 新界面；Verity 没装时返回 null
      */
     public static Screen create(Screen back) {
+        return create(() -> back);
+    }
+
+    /**
+     * 打开中文版本地 AI 设置，返回界面在每次关闭时现取。
+     * <p>配置界面里用这个重载：YACL 界面关闭后旧实例就废了，必须返回时重建一份新的。
+     *
+     * @param back 点「完成」时用来取得返回界面的 supplier
+     * @return 新界面；Verity 没装时返回 null
+     */
+    public static Screen create(Supplier<Screen> back) {
         if (!ModList.get().isLoaded("verity")) return null;
         try {
             Class.forName(MANAGER);
         } catch (ClassNotFoundException | LinkageError e) {
             return null;
         }
-        return new OllamaSetupScreenZh(() -> back);
+        return new OllamaSetupScreenZh(back);
     }
 
     // ============================================================
