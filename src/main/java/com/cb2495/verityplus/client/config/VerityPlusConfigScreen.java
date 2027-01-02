@@ -146,6 +146,16 @@ public final class VerityPlusConfigScreen {
                 .instant(true)
                 .build());
 
+        category.option(Option.<Boolean>createBuilder()
+                .name(Lang.text("plus.option.intro_optimize.label"))
+                .description(OptionDescription.of(Lang.text("plus.option.intro_optimize.desc")))
+                .binding(ModConfig.Defaults.INTRO_OPTIMIZE,
+                        ModConfig::isIntroOptimize,
+                        ModConfig::setIntroOptimize)
+                .controller(TickBoxControllerBuilder::create)
+                .instant(true)
+                .build());
+
         return category.build();
     }
 

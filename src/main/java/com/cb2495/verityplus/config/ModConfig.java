@@ -28,6 +28,7 @@ public final class ModConfig {
     private static final String TRANSLATE_CHAT = "TranslateChat";
     private static final String ANALYZE_ERRORS = "AnalyzeErrors";
     private static final String SHOW_FEEDBACK_REMINDER = "ShowFeedbackReminder";
+    private static final String INTRO_OPTIMIZE = "IntroOptimize";
 
     /**
      * AI 提示词增强所在的段落。
@@ -75,6 +76,13 @@ public final class ModConfig {
     private static final boolean DEFAULT_SHOW_FEEDBACK_REMINDER = true;
 
     /**
+     * 开场动画优化的默认值。
+     * <p>默认<b>开</b>：本模组接管开场视频的加载与时间轴（异步解码、滑窗缓存、音画对齐等）。
+     * 关掉后恢复 Verity 原始的加载/播放方式，但播完仍会卸载本次注册的全部开场纹理。
+     */
+    private static final boolean DEFAULT_INTRO_OPTIMIZE = true;
+
+    /**
      * 提示词增强的默认值。
      * <p>默认<b>开</b>：本模组的提示词就是它存在的理由之一，
      * 关掉它等于把「双语分流」的前提也一起拆了——没有 {@code |||} 约定，
@@ -103,6 +111,7 @@ public final class ModConfig {
         public static final boolean TRANSLATE_CHAT = DEFAULT_TRANSLATE_CHAT;
         public static final boolean ANALYZE_ERRORS = DEFAULT_ANALYZE_ERRORS;
         public static final boolean SHOW_FEEDBACK_REMINDER = DEFAULT_SHOW_FEEDBACK_REMINDER;
+        public static final boolean INTRO_OPTIMIZE = DEFAULT_INTRO_OPTIMIZE;
         public static final boolean PROMPT_ENHANCED = DEFAULT_PROMPT_ENHANCED;
         public static final boolean COMPACT_MEMORY = DEFAULT_COMPACT_MEMORY;
     }
@@ -156,6 +165,7 @@ public final class ModConfig {
         boolean translateChat = DEFAULT_TRANSLATE_CHAT;
         boolean analyzeErrors = DEFAULT_ANALYZE_ERRORS;
         boolean showFeedbackReminder = DEFAULT_SHOW_FEEDBACK_REMINDER;
+        boolean introOptimize = DEFAULT_INTRO_OPTIMIZE;
         boolean promptEnhanced = DEFAULT_PROMPT_ENHANCED;
         boolean compactMemory = DEFAULT_COMPACT_MEMORY;
         // 代理：字段类型直接用 ProxyConfig.Settings，避免两处各存一份同样的四个值
@@ -170,6 +180,7 @@ public final class ModConfig {
             out.translateChat = this.translateChat;
             out.analyzeErrors = this.analyzeErrors;
             out.showFeedbackReminder = this.showFeedbackReminder;
+            out.introOptimize = this.introOptimize;
             out.promptEnhanced = this.promptEnhanced;
             out.compactMemory = this.compactMemory;
             out.proxy = this.proxy;
@@ -363,6 +374,26 @@ public final class ModConfig {
         ConfigIO.run(() -> writeToDisk(updated));
     }
 
+    // ---------- 开场动画优化开关 ----------
+
+    /**
+     * 是否启用开场动画优化。默认 {@code true}。
+     * <p>开：异步解码、滑窗缓存、音效对齐、标题延后到 6.95 秒等全套优化；
+     * 关：恢复 Verity 原始播放，仅在播完后卸载注册过的全部开场纹理。
+     * 配置项缺失或读取失败时返回默认值。
+     */
+    public static boolean isIntroOptimize() {
+        return values().introOptimize;
+    }
+
+    /** 写入 IntroOptimize；文件或段落不存在时自动创建。 */
+    public static void setIntroOptimize(boolean value) {
+        Values updated = values().copy();
+        updated.introOptimize = value;
+        values = updated;
+        ConfigIO.run(() -> writeToDisk(updated));
+    }
+
     // ---------- 代理设置 ----------
 
     /**
@@ -407,6 +438,8 @@ public final class ModConfig {
                     result.analyzeErrors = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, SHOW_FEEDBACK_REMINDER)) {
                     result.showFeedbackReminder = ConfigFileUtils.parseBoolean(line);
+                } else if (ConfigFileUtils.lineMatchesKey(line, INTRO_OPTIMIZE)) {
+                    result.introOptimize = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, PROMPT_ENHANCED)) {
                     result.promptEnhanced = ConfigFileUtils.parseBoolean(line);
                 } else if (ConfigFileUtils.lineMatchesKey(line, COMPACT_MEMORY)) {
@@ -448,6 +481,8 @@ public final class ModConfig {
                 String.valueOf(snapshot.analyzeErrors), SECTION);
         ConfigFileUtils.replaceOrAddRaw(lines, SHOW_FEEDBACK_REMINDER,
                 String.valueOf(snapshot.showFeedbackReminder), SECTION);
+        ConfigFileUtils.replaceOrAddRaw(lines, INTRO_OPTIMIZE,
+                String.valueOf(snapshot.introOptimize), SECTION);
 
         // 提示词增强单独一段：它改变的是「模型收到什么」，与界面开关不是一类
         if (lines.stream().noneMatch(l -> l.trim().equals(PROMPT_SECTION))) {

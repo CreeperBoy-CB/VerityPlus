@@ -181,6 +181,9 @@
   "verityplus.plus.option.feedback_reminder.label": "報錯後提示回報入口",
   "verityplus.plus.option.feedback_reminder.desc": "Verity 報錯之後，在聊天欄補一句該去哪回報。\n\n裝了 Modpack Helper 時會先建議去 QQ 交流群，再給作者倉庫的 issue 入口；沒裝就只給 issue 入口。\n連續報錯時 30 秒內只提示一次，免得洗頻。\n\n上面的「報錯分析與提示」關掉時，這一條也不會出現。",
 
+  "verityplus.plus.option.intro_optimize.label": "開場動畫優化",
+  "verityplus.plus.option.intro_optimize.desc": "開啟後，開場影片使用 VerityPlus 的優化載入與播放：背景解碼、依顯存預算滑動視窗快取、跳過純黑影格、重複使用標題影格、音畫對齊，並在播放結束後釋放紋理。\n\n關閉後恢復 Verity 原始的播放方式（每個影格獨立載入、原版時間軸），但播完或按 ESC 後仍會卸載本次註冊的全部開場紋理。\n\n改動從下一次開場播放起生效。",
+
   "verityplus.plus.option.proxy_enabled.label": "啟用代理",
   "verityplus.plus.option.proxy_enabled.desc": "讓本模組自己發出的偵測請求走代理。\n\n只影響：引導裡第 1 步的 Endpoint 探活、第 2 步的 API Key 校驗、第 3 步的模型清單刷新。\n不影響 Verity 本體——它跟 AI 通訊走的是它自己的客戶端。",
   "verityplus.plus.option.proxy_type.label": "代理協定",

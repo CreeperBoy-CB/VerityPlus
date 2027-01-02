@@ -181,6 +181,9 @@
   "verityplus.plus.option.feedback_reminder.label": "Feedback Reminder After Error",
   "verityplus.plus.option.feedback_reminder.desc": "After a Verity error, add a chat line about where to report.\n\nIf Modpack Helper is installed, suggests the QQ group first, then the author's issue tracker; otherwise only the issue tracker.\nFor consecutive errors, only prompts once per 30 seconds to avoid spam.\n\nWhen the \"Error Analysis & Hints\" above is disabled, this will not appear either.",
 
+  "verityplus.plus.option.intro_optimize.label": "Intro Animation Optimization",
+  "verityplus.plus.option.intro_optimize.desc": "When enabled, the intro video uses VerityPlus's optimized loading and playback: background decoding, sliding-window caching based on VRAM budget, skipping pure-black frames, reusing the title frame, audio/video alignment, and releasing textures after playback.\n\nWhen disabled, Verity's original playback is restored (per-frame loading, original timeline), but all intro textures registered during this playback are still unloaded after it ends or when skipped with ESC.\n\nChanges take effect from the next intro playback.",
+
   "verityplus.plus.option.proxy_enabled.label": "Enable Proxy",
   "verityplus.plus.option.proxy_enabled.desc": "Route this mod's detection requests through a proxy.\n\nOnly affects: Endpoint alive check in step 1, API Key validation in step 2, and model list refresh in step 3 of the guide.\nDoes not affect Verity itself—it uses its own client for AI communication.",
   "verityplus.plus.option.proxy_type.label": "Proxy Type",

@@ -22,7 +22,8 @@
     "VerityDaylightCycleMixin"
   ],
   "client": [
-    "VerityTitleScreenShiftMixin"
+    "VerityTitleScreenShiftMixin",
+    "IntroFrameMixin"
   ],
   "injectors": {
     "defaultRequire": 0
