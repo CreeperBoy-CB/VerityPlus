@@ -332,13 +332,17 @@ public final class MixinSelfCheck {
             Class<?> clazz = Class.forName("varmite.verity.entity.llm.AiAPI",
                     false, MixinSelfCheck.class.getClassLoader());
             boolean hasSystemPrompt = false;
+            boolean hasAsk = false;
             boolean hasInlineTags = false;
             for (Method method : clazz.getDeclaredMethods()) {
                 String name = method.getName();
                 Class<?>[] params = method.getParameterTypes();
-                if ("getSystemPrompt".equals(name) && params.length == 6
+                if ("getSystemPrompt".equals(name) && params.length == 4
                         && method.getReturnType() == String.class) {
                     hasSystemPrompt = true;
+                } else if ("ask".equals(name) && params.length == 7
+                        && method.getReturnType() == String.class) {
+                    hasAsk = true;
                 } else if ("processInlineTags".equals(name) && params.length == 4
                         && method.getReturnType() == String.class) {
                     hasInlineTags = true;
@@ -346,6 +350,9 @@ public final class MixinSelfCheck {
             }
             if (!hasSystemPrompt) {
                 found.add("AiAPI.getSystemPrompt (prompt observer + prompt length broken)");
+            }
+            if (!hasAsk) {
+                found.add("AiAPI.ask (player/world context capture broken)");
             }
             if (!hasInlineTags) {
                 found.add("AiAPI.processInlineTags (inline observer broken)");

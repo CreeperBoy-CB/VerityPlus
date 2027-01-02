@@ -1,14 +1,15 @@
 package com.cb2495.verityplus.mixin;
 
 import com.cb2495.verityplus.config.VerityPlusWorldData;
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import varmite.verity.entity.VerityState;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import varmite.verity.entity.verity.VerityEntity;
+import varmite.verity.event.WorldSpawnData;
 
 /** 感化结算后关掉自然变形和已排期路径；未解锁的选项不会被结算误判为感化。 */
 @Mixin(value = VerityEntity.class, remap = false)
@@ -17,20 +18,26 @@ public abstract class CalmTransformationGuardMixin {
     private void verityplus$cancelCalmSchedule(CallbackInfo ci) {
         VerityEntity self = (VerityEntity) (Object) this;
         if (self.level() instanceof ServerLevel level && VerityPlusWorldData.transformationForbidden(level)) {
-            VerityState.transformFollowingDay = false;
-            VerityState.timeWillSpawn = 0L;
+            WorldSpawnData data = WorldSpawnData.get(level);
+            if (data.transformFollowingDay || data.timeWillSpawn != 0L) {
+                data.transformFollowingDay = false;
+                data.timeWillSpawn = 0L;
+                data.setDirty();
+            }
         }
     }
 
-    @ModifyExpressionValue(method = "transformIntoDemon(Lnet/minecraft/world/entity/player/Player;Z)Z",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;m_46468_()J"), require = 0)
-    private long verityplus$blockCalm(final long day) {
+    @Inject(method = "transformIntoDemon(Lnet/minecraft/world/entity/player/Player;Z)Z",
+            at = @At("HEAD"), cancellable = true, require = 0)
+    private void verityplus$blockCalm(Player player, boolean provoked, CallbackInfoReturnable<Boolean> cir) {
         VerityEntity self = (VerityEntity) (Object) this;
         if (self.level() instanceof ServerLevel level && VerityPlusWorldData.transformationForbidden(level)) {
-            // 原版先判自然变形，再判排期；这里只拦感化已锁定的存档。
-            if (day >= 5L) VerityState.timeWillSpawn = Long.MAX_VALUE;
-            return -1L;
+            // 自然变形和排期变形最终都走 transformIntoDemon，感化已锁定的存档直接拒绝。
+            WorldSpawnData data = WorldSpawnData.get(level);
+            data.transformFollowingDay = false;
+            data.timeWillSpawn = 0L;
+            data.setDirty();
+            cir.setReturnValue(false);
         }
-        return day;
     }
 }

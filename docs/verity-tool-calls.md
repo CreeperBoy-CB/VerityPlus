@@ -1,6 +1,6 @@
 # Verity 原有 Tool Call 清单（注解与介绍）
 
-- 来源：`something about verityje/VerityJE/java/varmite/verity/entity/llm/actions/Tools.java`（Verity JE 6.0.0）
+- 来源：`something about verityje/VerityJE/java/varmite/verity/entity/llm/actions/Tools.java`（Verity JE 6.1.0）
 - 共 **19 个** `@Tool` 方法。本文只整理 Verity 原版工具，不包含 `feature/tool-call-probe` 分支上的临时探针 `verityplus_tool_probe`。
 
 ## 一、Tool Call 是怎么接起来的

@@ -221,16 +221,16 @@ dependencies {
     //   Invalid descriptor ... Expected (ServerPlayer, VerityEntity, ServerLevel, JFZ, CIR)
     //   but found (Object, Object, Object, JFZ, CIR)
     //
-    // 文件放在仓库根目录，固定叫 verity-6.0.0.jar，不进版本库（.gitignore 里 *.jar 已覆盖）。
+    // 文件放在仓库根目录，固定叫 verity-6.1.0.jar，不进版本库（.gitignore 里 *.jar 已覆盖）。
     // 拿不到时构建会失败，并给出明确提示——mixin 类需要它才能编译。
     // 怎么准备这个文件见 README 的「从源码构建」。
-    def verityJar = file('verity-6.0.0.jar')
+    def verityJar = file('verity-6.1.0.jar')
     if (verityJar.exists()) {
         compileOnly files(verityJar)
     } else {
         throw new GradleException(
-                "缺少 verity-6.0.0.jar（编译 mixin 需要它）。\n" +
-                        "请把 Verity JE 6.0.0 的 jar 放到仓库根目录并重命名成 verity-6.0.0.jar：\n" +
+                "缺少 verity-6.1.0.jar（编译 mixin 需要它）。\n" +
+                        "请把 Verity JE 6.1.0 的 jar 放到仓库根目录并重命名成 verity-6.1.0.jar：\n" +
                         "  " + verityJar.absolutePath)
     }
 
@@ -238,7 +238,7 @@ dependencies {
     // 本模组在 MemoryCompactor / ChatMemoryCompactMixin 里需要
     // ChatMessage / AiMessage 这几个类。
     //
-    // 这些类在 verity-6.0.0.jar 内嵌的 META-INF/jarjar/langchain4j-*.jar 里，
+    // 这些类在 verity-6.1.0.jar 内嵌的 META-INF/jarjar/langchain4j-*.jar 里，
     // 而嵌套 jar 没法直接用 zipTree 展平（zipTree 不认 <jar> 里的 <jar>），
     // 所以由 extractLangchain4j 任务先解到 build/verity-deps/langchain4j，
     // 再把那个目录当编译类路径。compileOnly：运行时由 Verity 提供，
@@ -367,7 +367,7 @@ tasks.withType(JavaExec).configureEach {
 // ============================================================
 
 /**
- * 把 verity-6.0.0.jar 内嵌的 META-INF/jarjar/langchain4j-*.jar 解压到
+ * 把 verity-6.1.0.jar 内嵌的 META-INF/jarjar/langchain4j-*.jar 解压到
  * build/verity-deps/langchain4j/，供 compileOnly 使用。
  *
  * <p>为什么不从 maven 拉：这几个类的版本必须和 Verity 捆的那份一致，
@@ -382,7 +382,7 @@ tasks.register('extractLangchain4j') {
     description = 'Extract LangChain4j classes from the Verity jar for compilation'
     group = 'build setup'
 
-    def verityJarFile = file('verity-6.0.0.jar')
+    def verityJarFile = file('verity-6.1.0.jar')
     inputs.file(verityJarFile).withPropertyName('verityJar')
     outputs.dir(langchain4jDir)
 

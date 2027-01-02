@@ -1,12 +1,15 @@
 package com.cb2495.verityplus.mixin;
 
 import com.cb2495.verityplus.prompt.PromptOverride;
+import com.cb2495.verityplus.prompt.AiCallContext;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import varmite.verity.entity.verity.VerityEntity;
 
 /**
@@ -51,6 +54,28 @@ import varmite.verity.entity.verity.VerityEntity;
 public class AiApiPromptMixin {
 
     /**
+     * 进入 {@code AiAPI.ask} 时记下本次请求的玩家名与所在世界。
+     * <p>6.1.0 起 {@code getSystemPrompt} 只剩 {@code (long, float, boolean, String)}
+     * 四个参数，提示词替换需要用的玩家名/世界从这里取。
+     */
+    @Inject(
+            method = "ask("
+                    + "Lvarmite/verity/entity/verity/VerityEntity;"
+                    + "Lnet/minecraft/server/level/ServerPlayer;"
+                    + "Ljava/lang/String;"
+                    + "JFZLjava/lang/String;"
+                    + ")Ljava/lang/String;",
+            at = @At("HEAD"),
+            require = 0,
+            remap = false)
+    private static void verityplus$captureAskContext(VerityEntity verity, ServerPlayer player,
+                                                     String prompt, long currentDay, float currentKarma,
+                                                     boolean demonLoose, String worldContext,
+                                                     CallbackInfoReturnable<String> cir) {
+        AiCallContext.beginAsk(player, verity);
+    }
+
+    /**
      * 提示词出口：{@code AiAPI.getSystemPrompt}。
      * <p>拿到 Verity 已经填好全部占位符的成品，交给
      * {@link PromptOverride#buildSystemPrompt} 换成以 {@code verity.md} 为骨架的版本。
@@ -78,20 +103,16 @@ public class AiApiPromptMixin {
      */
     @ModifyReturnValue(
             method = "getSystemPrompt("
-                    + "Lnet/minecraft/server/level/ServerPlayer;"
-                    + "Lvarmite/verity/entity/verity/VerityEntity;"
-                    + "Lnet/minecraft/server/level/ServerLevel;"
-                    + "JFZ"
+                    + "JFZLjava/lang/String;"
                     + ")Ljava/lang/String;",
             at = @At("RETURN"),
             require = 0,
             remap = false)
     private static String verityplus$replaceSystemPrompt(String builtin,
-                                                         ServerPlayer player, VerityEntity verity, ServerLevel level,
-                                                         long currentDay, float currentKarma, boolean demonLoose) {
+                                                         long currentDay, float currentKarma, boolean demonLoose,
+                                                         String worldContext) {
         String prompt = PromptOverride.buildSystemPrompt(builtin, builtin, currentDay, currentKarma, demonLoose);
-        String name = player != null && player.getGameProfile().getName() != null ? player.getGameProfile().getName()
-                : level != null && !level.players().isEmpty() ? level.players().get(0).getName().getString() : null;
+        String name = AiCallContext.playerName();
         return name == null ? prompt : PromptOverride.readableLogoutMemories(prompt, name);
     }
 

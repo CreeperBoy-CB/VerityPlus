@@ -1,6 +1,7 @@
 package com.cb2495.verityplus.mixin;
 
 import com.cb2495.verityplus.config.VerityPlusWorldData;
+import com.cb2495.verityplus.prompt.AiCallContext;
 import com.cb2495.verityplus.util.Log;
 
 import net.minecraft.server.level.ServerLevel;
@@ -137,18 +138,19 @@ public class AiApiPersonalityMixin {
             method = "getSystemPrompt",
             at = @At("HEAD"),
             argsOnly = true,
-            index = 3,
+            index = 0,
             require = 0,
             remap = false)
     private static long verityplus$ignoreDayAfterRoute(
             long currentDay,
-            net.minecraft.server.level.ServerPlayer player,
-            varmite.verity.entity.verity.VerityEntity verity,
-            ServerLevel level,
             long dayArg,
             float karma,
-            boolean demonLoose) {
+            boolean demonLoose,
+            String worldContext) {
 
+        // Verity 6.1.0 起 getSystemPrompt 不再接收玩家/世界参数，世界由 ask 入口的
+        // AiCallContext 提供（同一线程随后调用）。
+        ServerLevel level = AiCallContext.level();
         if (level == null) return currentDay;
         if (!VerityPlusWorldData.routeLocked(level)) return currentDay;
 

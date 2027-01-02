@@ -28,7 +28,7 @@ package com.cb2495.verityplus.prompt;
  * 只能从成品提示词里按引号抠出来。
  *
  * <h3>这些常量的来源与权威性</h3>
- * 取自 {@code verity-6.0.0.jar} 里 {@code AiAPI.class} 的字节码
+ * 取自 {@code verity-6.1.0.jar} 里 {@code AiAPI.class} 的字节码
  * （{@code javap -v} 的常量池），不是反编译器的近似产物——
  * 反编译出来的 {@code AiAPI.java} 在这一段上把字符串写丑了，
  * 而字节码里是逐字的。抄写的理由是<b>没有别的合法途径</b>：

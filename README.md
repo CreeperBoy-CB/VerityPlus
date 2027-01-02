@@ -46,7 +46,7 @@ Verity 原生的配置界面已经覆盖了同样的选项，再维护一套只�
 |---|---|
 | Minecraft | 1.20.1 |
 | Forge | 47.x（开发与测试使用 47.4.21） |
-| Verity JE | 6.0.0 及以上 |
+| Verity JE | 6.1.0 及以上 |
 | Yet Another Config Lib | 3.6.6 及以上 |
 
 **可选**
@@ -169,11 +169,11 @@ src/main/resources/
 
 ### 从源码构建
 
-构建前需要准备一件事：**把 Verity JE 6.0.0 的 jar 放到仓库根目录，重命名成 `verity-6.0.0.jar`**。
+构建前需要准备一件事：**把 Verity JE 6.1.0 的 jar 放到仓库根目录，重命名成 `verity-6.1.0.jar`**。
 
 ```bash
 # 仓库根目录下应该有：
-#   verity-6.0.0.jar          <- 从你的 mods 目录复制过来，改个名字
+#   verity-6.1.0.jar          <- 从你的 mods 目录复制过来，改个名字
 #   build.gradle
 #   settings.gradle
 #   ...

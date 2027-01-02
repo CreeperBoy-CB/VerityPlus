@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-import varmite.verity.entity.VerityState;
 import varmite.verity.entity.llm.actions.Tools;
+import varmite.verity.event.WorldSpawnData;
 
 /**
  * 路线 2（击败）结算后，禁止 Verity 自己再召唤 demon。
@@ -23,8 +23,8 @@ import varmite.verity.entity.llm.actions.Tools;
  * <pre>
  * if (hasProvokedSpawn) return "Already transformed once.";
  * if (level.getDifficulty() != PEACEFUL) {
- *     VerityState.transformFollowingDay = true;
- *     VerityState.timeWillSpawn = currentDay + 1;
+ *     data.transformFollowingDay = true;
+ *     data.timeWillSpawn = currentDay + 1;
  *     return "Transformation scheduled.";
  * }
  * </pre>
@@ -89,8 +89,8 @@ public class ToolsSummonGuardMixin {
      * <h3>为什么光改返回值不够</h3>
      * {@code transform_next_day} 内部会<b>先改状态再返回</b>：
      * <pre>
-     * VerityState.transformFollowingDay = true;
-     * VerityState.timeWillSpawn = currentDay + 1;
+     * data.transformFollowingDay = true;
+     * data.timeWillSpawn = currentDay + 1;
      * return "Transformation scheduled.";
      * </pre>
      * 只把返回值换成拒绝的话，{@code transformFollowingDay} 已经是 {@code true} 了，
@@ -113,12 +113,14 @@ public class ToolsSummonGuardMixin {
 
         // 已被禁止的结算路线单独给出原因；未选路线仍保持原版。
         if (!VerityPlusWorldData.summonForbidden(world)) return result;
+        WorldSpawnData data = WorldSpawnData.get(world);
         if (VerityPlusWorldData.routeLocked(world)
                 && VerityPlusWorldData.route(world) == VerityPlusWorldData.ROUTE_CALM) {
             Log.info("[Route] SUMMON_BLOCKED | ROUTE=CALM");
             if ("Transformation scheduled.".equals(result)) {
-                VerityState.transformFollowingDay = false;
-                VerityState.timeWillSpawn = 0L;
+                data.transformFollowingDay = false;
+                data.timeWillSpawn = 0L;
+                data.setDirty();
             }
             return "You cannot transform into a Demon anymore.";
         }
@@ -128,9 +130,10 @@ public class ToolsSummonGuardMixin {
         if (!"Transformation scheduled.".equals(result)) return result;
 
         // 关键：原方法已经把状态改掉了，这里撤回。
-        // 两个字段都是 VerityState 的 public static，直接写回默认值。
-        VerityState.transformFollowingDay = false;
-        VerityState.timeWillSpawn = 0L;
+        // Verity 6.1.0 起这两个字段在存档级 WorldSpawnData 里，写回后标脏保存。
+        data.transformFollowingDay = false;
+        data.timeWillSpawn = 0L;
+        data.setDirty();
 
         Log.info("[Route] SUMMON_BLOCKED | ROUTE=FIGHT | STATE_REVERTED");
         return "You cannot transform anymore. They already put you down once.";

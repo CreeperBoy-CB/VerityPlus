@@ -15,12 +15,12 @@ logoFile = "icon.png"
 # 所以这里声明为强制依赖，让缺失时在加载阶段就给出明确提示，
 # 而不是等玩家点开界面才抛 NoClassDefFoundError。
 #
-# 版本下限取 6.0.0：本模组的文案对照表、配置项名（含 STT_MODEL、
-# IMMERSIVE_MODE 等）都是按 6.0.0 的 VerityConfigUI 与 ForgeConfigSpec 核对的。
+# 版本下限取 6.1.0：本模组的文案对照表、配置项名（含 STT_MODEL、
+# IMMERSIVE_MODE 等）都是按 6.1.0 的 VerityConfigUI 与 ForgeConfigSpec 核对的。
 [[dependencies.${mod_id}]]
     modId = "verity"
     mandatory = true
-    versionRange = "[6.0.0,)"
+    versionRange = "[6.1.0,)"
     ordering = "AFTER"
     side = "CLIENT"
 
