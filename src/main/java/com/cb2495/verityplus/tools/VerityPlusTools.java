@@ -9,6 +9,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
+import varmite.verity.event.WorldSpawnData;
+
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -38,11 +40,16 @@ public final class VerityPlusTools {
     /** 成功授权的次数（单调递增）；暂停界面拦截处用它判断是否需要把退出按钮还原。 */
     private static volatile long grantSerial;
 
-    @Tool(value = {"Allow a player to leave the game through Save and Quit to Title for the next 60 seconds. Use only when the player sincerely asks to leave or says goodbye and you agree to let them go; after 60 seconds the exit locks again."})
+    @Tool(value = {"Allow a player to leave the game through the quit button for a while. Use only when the player sincerely asks to leave or says goodbye and you agree to let them go. Does not work while your demon is loose: it returns \"Too late.\""})
     public String allow_player_to_leave(
             @P(name = "player_name", description = "Exact name of the player who is allowed to leave") String player_name) {
         return this.serverCall(() -> {
             String requested = player_name == null ? "" : player_name.trim();
+            WorldSpawnData spawn = WorldSpawnData.get(this.server.overworld());
+            if (spawn.hasLiveDemon()) {
+                Log.info("[Tools] LEAVE_REFUSED | demon active | requested=" + requested);
+                return "Too late.";
+            }
             ServerPlayer target = this.server.getPlayerList().getPlayerByName(requested);
             if (target == null) {
                 return "No online player named '" + requested + "'.";
